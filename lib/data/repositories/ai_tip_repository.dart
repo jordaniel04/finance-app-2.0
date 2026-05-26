@@ -33,7 +33,7 @@ class AiTipRepository {
 
   String get _today => DateFormat('yyyy-MM-dd').format(DateTime.now());
 
-  Future<String> getTodayTip(
+  Future<({String tip, bool seenByMe})> getTodayTip(
     String userId,
     List<TransactionEntity> transactions,
     List<CategoryEntity> categories,
@@ -42,8 +42,19 @@ class AiTipRepository {
     if (cached != null) return cached;
 
     final tip = await _generateTip(transactions, categories);
-    await _saveTip(userId, tip);
-    return tip;
+    await _saveTip(tip);
+    return (tip: tip, seenByMe: false);
+  }
+
+  Future<void> markAsSeen(String userId) async {
+    try {
+      await _firestore
+          .collection('ai_tips')
+          .doc('shared')
+          .collection('daily')
+          .doc(_today)
+          .update({'seenBy': FieldValue.arrayUnion([userId])});
+    } catch (_) {}
   }
 
   Future<List<AiTipEntry>> getHistory(
@@ -54,7 +65,7 @@ class AiTipRepository {
     try {
       var query = _firestore
           .collection('ai_tips')
-          .doc(userId)
+          .doc('shared')
           .collection('daily')
           .orderBy('generatedAt', descending: true)
           .limit(pageSize);
@@ -81,26 +92,31 @@ class AiTipRepository {
     }
   }
 
-  Future<String?> _getCachedTip(String userId) async {
+  Future<({String tip, bool seenByMe})?> _getCachedTip(String userId) async {
     try {
       final doc = await _firestore
           .collection('ai_tips')
-          .doc(userId)
+          .doc('shared')
           .collection('daily')
           .doc(_today)
           .get();
-      if (doc.exists) return doc.data()?['tip'] as String?;
+      if (!doc.exists) return null;
+      final data = doc.data()!;
+      final tip = data['tip'] as String?;
+      if (tip == null) return null;
+      final seenBy = List<String>.from(data['seenBy'] as List? ?? []);
+      return (tip: tip, seenByMe: seenBy.contains(userId));
     } catch (_) {}
     return null;
   }
 
-  Future<void> _saveTip(String userId, String tip) async {
+  Future<void> _saveTip(String tip) async {
     await _firestore
         .collection('ai_tips')
-        .doc(userId)
+        .doc('shared')
         .collection('daily')
         .doc(_today)
-        .set({'tip': tip, 'generatedAt': Timestamp.now()});
+        .set({'tip': tip, 'generatedAt': Timestamp.now(), 'seenBy': []});
   }
 
   Future<String> _generateTip(

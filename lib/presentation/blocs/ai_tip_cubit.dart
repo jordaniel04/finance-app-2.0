@@ -7,7 +7,7 @@ part 'ai_tip_state.dart';
 
 class AiTipCubit extends Cubit<AiTipState> {
   final AiTipRepository _repository;
-  bool _dismissedToday = false;
+  String? _currentUserId;
 
   AiTipCubit(this._repository) : super(AiTipInitial());
 
@@ -17,17 +17,20 @@ class AiTipCubit extends Cubit<AiTipState> {
     List<CategoryEntity> categories,
   ) async {
     if (state is AiTipLoaded) return;
+    _currentUserId = userId;
     emit(AiTipLoading());
     try {
-      final tip = await _repository.getTodayTip(userId, transactions, categories);
-      emit(AiTipLoaded(tip: tip, dismissed: _dismissedToday));
+      final result = await _repository.getTodayTip(userId, transactions, categories);
+      emit(AiTipLoaded(tip: result.tip, dismissed: result.seenByMe));
     } catch (e) {
       emit(AiTipError(e.toString()));
     }
   }
 
   void dismiss() {
-    _dismissedToday = true;
+    if (_currentUserId != null) {
+      _repository.markAsSeen(_currentUserId!);
+    }
     if (state is AiTipLoaded) {
       emit((state as AiTipLoaded).copyWith(dismissed: true));
     }

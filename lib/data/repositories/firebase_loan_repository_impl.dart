@@ -13,7 +13,6 @@ class FirebaseLoanRepositoryImpl implements LoanRepository {
   Stream<List<LoanEntity>> getLoans(String userId) {
     return _firestore
         .collection('loans')
-        .where('userId', isEqualTo: userId)
         .snapshots()
         .map((snap) => snap.docs
             .map((doc) => LoanModel.fromMap(doc.data(), doc.id))
