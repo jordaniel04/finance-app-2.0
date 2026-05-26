@@ -3,7 +3,8 @@ import '../entities/transaction_type.dart';
 import '../entities/category_entity.dart';
 
 abstract class TransactionRepository {
-  Stream<List<TransactionEntity>> getTransactions(String userId);
+  Stream<List<TransactionEntity>> getTransactionsByYear(String userId, int year);
+  Future<List<TransactionEntity>> getTransactionsByYearOnce(String userId, int year);
   Future<void> addTransaction(TransactionEntity transaction);
   Future<void> updateTransaction(TransactionEntity transaction);
   Future<void> deleteTransaction(String transactionId);

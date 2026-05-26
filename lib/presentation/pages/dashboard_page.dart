@@ -1,6 +1,3 @@
-import 'dart:ui' show lerpDouble;
-
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
@@ -579,7 +576,8 @@ class _BottomSummaryBar extends StatelessWidget {
           _BottomItem(
               label: 'Saldo Anterior',
               value: fmt.format(state.previousBalance),
-              color: AppColors.income),
+              color: AppColors.income,
+              masked: true),
           _Divider(),
           _BottomItem(
               label: 'Ingresos',
@@ -595,47 +593,65 @@ class _BottomSummaryBar extends StatelessWidget {
               label: 'Saldo Total',
               value: fmt.format(state.totalBalance),
               color: c.textPrimary,
-              isBold: true),
+              isBold: true,
+              masked: true),
         ],
       ),
     );
   }
 }
 
-class _BottomItem extends StatelessWidget {
+class _BottomItem extends StatefulWidget {
   final String label;
   final String value;
   final Color color;
   final bool isBold;
+  final bool masked;
 
   const _BottomItem({
     required this.label,
     required this.value,
     required this.color,
     this.isBold = false,
+    this.masked = false,
   });
+
+  @override
+  State<_BottomItem> createState() => _BottomItemState();
+}
+
+class _BottomItemState extends State<_BottomItem> {
+  bool _visible = false;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final displayValue =
+        (widget.masked && !_visible) ? '••••••' : widget.value;
+
     return Expanded(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(label,
-              style: TextStyle(color: c.iconMuted, fontSize: 10),
-              textAlign: TextAlign.center),
-          const SizedBox(height: 2),
-          Text(value,
-              style: TextStyle(
-                color: color,
-                fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-                fontSize: isBold ? 13 : 11,
-              ),
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
-        ],
+      child: GestureDetector(
+        onTap: widget.masked
+            ? () => setState(() => _visible = !_visible)
+            : null,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(widget.label,
+                style: TextStyle(color: c.iconMuted, fontSize: 10),
+                textAlign: TextAlign.center),
+            const SizedBox(height: 2),
+            Text(displayValue,
+                style: TextStyle(
+                  color: widget.color,
+                  fontWeight: widget.isBold ? FontWeight.bold : FontWeight.w600,
+                  fontSize: widget.isBold ? 13 : 11,
+                ),
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+          ],
+        ),
       ),
     );
   }
@@ -656,108 +672,35 @@ class _Divider extends StatelessWidget {
 
 // ─── Edge FAB ───────────────────────────────────────────────────────────────
 
-class _EdgeFab extends StatefulWidget {
+class _EdgeFab extends StatelessWidget {
   final VoidCallback onPressed;
   const _EdgeFab({required this.onPressed});
 
   @override
-  State<_EdgeFab> createState() => _EdgeFabState();
-}
-
-class _EdgeFabState extends State<_EdgeFab>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _slideAnim;
-  bool _touchExpanded = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
-    _slideAnim = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _onEnter(_) => _controller.forward();
-  void _onExit(_) => _controller.reverse();
-
-  void _onTapDown(TapDownDetails details) {
-    final isMouseTap = details.kind == PointerDeviceKind.mouse ||
-        details.kind == PointerDeviceKind.stylus;
-    if (isMouseTap) return; // mouse uses hover; tap fires directly via onTap
-
-    // touch: first tap expands, second tap fires action
-    if (_touchExpanded) {
-      setState(() => _touchExpanded = false);
-      _controller.reverse();
-      widget.onPressed();
-    } else {
-      setState(() => _touchExpanded = true);
-      _controller.forward();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    return MouseRegion(
-      onEnter: _onEnter,
-      onExit: _onExit,
-      child: GestureDetector(
-        onTapDown: _onTapDown,
-        onTap: () {
-          // fires only for mouse clicks (touch is handled in onTapDown)
-          if (_touchExpanded) return;
-          widget.onPressed();
-        },
-        child: AnimatedBuilder(
-          animation: _slideAnim,
-          builder: (context, child) {
-            const collapsedVisible = 6.0;
-            const expandedWidth = 56.0;
-            final t = _slideAnim.value;
-            final visibleWidth =
-                collapsedVisible + (expandedWidth - collapsedVisible) * t;
-
-            // collapsed: pill (all corners round) → expanded: drop shape
-            final borderRadius = BorderRadius.only(
-              topLeft: Radius.circular(32),
-              bottomLeft: Radius.circular(24),
-              topRight: Radius.circular(lerpDouble(28, 6, t)!),
-              bottomRight: Radius.circular(lerpDouble(28, 6, t)!),
-            );
-
-            return ClipRRect(
-              borderRadius: borderRadius,
-              child: Align(
-                alignment: Alignment.centerRight,
-                widthFactor: visibleWidth / expandedWidth,
-                child: Container(
-                  width: expandedWidth,
-                  height: 72,
-                  decoration: BoxDecoration(
-                    color: c.primary,
-                    boxShadow: [
-                      BoxShadow(
-                        color: c.primary.withValues(alpha: 0.35),
-                        blurRadius: 6,
-                        offset: const Offset(-2, 2),
-                      ),
-                    ],
-                  ),
-                  child: child,
-                ),
+    return GestureDetector(
+      onTap: onPressed,
+      child: ClipRRect(
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(32),
+          bottomLeft: Radius.circular(24),
+          topRight: Radius.circular(6),
+          bottomRight: Radius.circular(6),
+        ),
+        child: Container(
+          width: 56,
+          height: 72,
+          decoration: BoxDecoration(
+            color: c.primary,
+            boxShadow: [
+              BoxShadow(
+                color: c.primary.withValues(alpha: 0.35),
+                blurRadius: 6,
+                offset: const Offset(-2, 2),
               ),
-            );
-          },
+            ],
+          ),
           child: const Center(
             child: Icon(Icons.add, color: Colors.white, size: 28),
           ),

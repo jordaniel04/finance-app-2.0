@@ -12,18 +12,32 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
   FirebaseTransactionRepositoryImpl({FirebaseFirestore? firestore})
     : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  @override
-  Stream<List<TransactionEntity>> getTransactions(String userId) {
+  Query<Map<String, dynamic>> _yearQuery(String userId, int year) {
     return _firestore
         .collection('transactions')
         .where('userId', isEqualTo: userId)
-        .orderBy('date', descending: true)
-        .limit(100)
+        .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime(year, 1, 1)))
+        .where('date', isLessThan: Timestamp.fromDate(DateTime(year + 1, 1, 1)))
+        .orderBy('date', descending: true);
+  }
+
+  @override
+  Stream<List<TransactionEntity>> getTransactionsByYear(String userId, int year) {
+    return _yearQuery(userId, year)
         .snapshots()
         .map((snapshot) => snapshot.docs
             .map((doc) => TransactionModel.fromMap(doc.data(), doc.id))
             .toList())
         .handleError((_) {});
+  }
+
+  @override
+  Future<List<TransactionEntity>> getTransactionsByYearOnce(String userId, int year) async {
+    final snapshot = await _yearQuery(userId, year)
+        .get(const GetOptions(source: Source.server));
+    return snapshot.docs
+        .map((doc) => TransactionModel.fromMap(doc.data(), doc.id))
+        .toList();
   }
 
   @override

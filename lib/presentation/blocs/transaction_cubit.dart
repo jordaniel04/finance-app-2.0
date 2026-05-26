@@ -9,46 +9,51 @@ import 'transaction_state.dart';
 class TransactionCubit extends Cubit<TransactionState> {
   final TransactionRepository _transactionRepository;
   String? _currentUserId;
-  StreamSubscription? _transactionSubscription;
-  List<TransactionEntity> _allTransactions = [];
+  StreamSubscription? _yearStreamSubscription;
+  final Map<int, List<TransactionEntity>> _yearCache = {};
   List<CategoryEntity> _categories = [];
 
-  // Guardamos el filtro activo como miembros de la clase
   int _selectedMonth = DateTime.now().month;
   int _selectedYear = DateTime.now().year;
 
   TransactionCubit(this._transactionRepository) : super(TransactionInitial());
 
   Future<void> loadTransactions(String userId, {int? month, int? year}) async {
-    // Si ya estamos suscritos al mismo usuario, solo actualizamos el filtro
-    if (_currentUserId == userId && _transactionSubscription != null) {
-      if (month != null) _selectedMonth = month;
-      if (year != null) _selectedYear = year;
-      _updateState(_selectedMonth, _selectedYear, _categories);
-      return;
-    }
-
-    _currentUserId = userId;
     if (month != null) _selectedMonth = month;
     if (year != null) _selectedYear = year;
 
-    emit(TransactionLoading());
+    final currentYear = DateTime.now().year;
 
-    await _transactionSubscription?.cancel();
+    // Montar stream del año actual cuando cambia el usuario
+    if (_currentUserId != userId) {
+      _currentUserId = userId;
+      _yearCache.clear();
+      await _yearStreamSubscription?.cancel();
+      _yearStreamSubscription = _transactionRepository
+          .getTransactionsByYear(userId, currentYear)
+          .listen(
+            (txs) {
+              _yearCache[currentYear] = txs;
+              _updateState(_selectedMonth, _selectedYear, _categories);
+            },
+            onError: (_) => emit(const TransactionError('Error al conectar con la base de datos.')),
+          );
+    }
 
-    _transactionSubscription = _transactionRepository
-        .getTransactions(userId)
-        .listen(
-          (transactions) {
-            _allTransactions = transactions;
-            _updateState(_selectedMonth, _selectedYear, _categories);
-          },
-          onError: (_) {
-            emit(
-              const TransactionError('Error al conectar con la base de datos.'),
-            );
-          },
-        );
+    // Cargar año histórico si no está en cache
+    if (_selectedYear != currentYear && !_yearCache.containsKey(_selectedYear)) {
+      emit(TransactionLoading());
+      try {
+        final historical = await _transactionRepository
+            .getTransactionsByYearOnce(userId, _selectedYear);
+        _yearCache[_selectedYear] = historical;
+      } catch (_) {
+        emit(const TransactionError('Error al cargar datos históricos.'));
+        return;
+      }
+    }
+
+    _updateState(_selectedMonth, _selectedYear, _categories);
   }
 
   void _updateState(
@@ -58,10 +63,6 @@ class TransactionCubit extends Cubit<TransactionState> {
   ) {
     final now = DateTime.now();
 
-    // Ordenamos localmente
-    final sortedAll = List<TransactionEntity>.from(_allTransactions)
-      ..sort((a, b) => b.date.compareTo(a.date));
-
     double incomes = 0;
     double expenses = 0;
     double todayIncomes = 0;
@@ -69,44 +70,40 @@ class TransactionCubit extends Cubit<TransactionState> {
     double previousBalance = 0;
     final List<TransactionEntity> filteredTransactions = [];
 
-    for (var tx in sortedAll) {
-      final isToday =
-          tx.date.day == now.day &&
-          tx.date.month == now.month &&
-          tx.date.year == now.year;
+    for (final entry in _yearCache.entries) {
+      final cacheYear = entry.key;
+      for (final tx in entry.value) {
+        final beforePeriod = cacheYear < filterYear ||
+            (cacheYear == filterYear && tx.date.month < filterMonth);
+        final inPeriod = cacheYear == filterYear && tx.date.month == filterMonth;
+        final isToday = tx.date.year == now.year &&
+            tx.date.month == now.month &&
+            tx.date.day == now.day;
 
-      final isInSelectedPeriod =
-          tx.date.month == filterMonth && tx.date.year == filterYear;
-
-      final isBeforeSelectedPeriod =
-          tx.date.year < filterYear ||
-          (tx.date.year == filterYear && tx.date.month < filterMonth);
-
-      if (isInSelectedPeriod) {
-        filteredTransactions.add(tx);
-        if (tx.type == TransactionType.income) {
-          incomes += tx.amount;
-        } else {
-          expenses += tx.amount;
+        if (beforePeriod) {
+          previousBalance += tx.type == TransactionType.income ? tx.amount : -tx.amount;
         }
-      }
 
-      if (isBeforeSelectedPeriod) {
-        if (tx.type == TransactionType.income) {
-          previousBalance += tx.amount;
-        } else {
-          previousBalance -= tx.amount;
+        if (inPeriod) {
+          filteredTransactions.add(tx);
+          if (tx.type == TransactionType.income) {
+            incomes += tx.amount;
+          } else {
+            expenses += tx.amount;
+          }
         }
-      }
 
-      if (isToday) {
-        if (tx.type == TransactionType.income) {
-          todayIncomes += tx.amount;
-        } else {
-          todayExpenses += tx.amount;
+        if (isToday) {
+          if (tx.type == TransactionType.income) {
+            todayIncomes += tx.amount;
+          } else {
+            todayExpenses += tx.amount;
+          }
         }
       }
     }
+
+    filteredTransactions.sort((a, b) => b.date.compareTo(a.date));
 
     emit(
       TransactionLoaded(
@@ -125,13 +122,7 @@ class TransactionCubit extends Cubit<TransactionState> {
   }
 
   Future<void> changeFilter(int month, int year) async {
-    _selectedMonth = month;
-    _selectedYear = year;
-
-    final currentState = state;
-    if (currentState is TransactionLoaded) {
-      _updateState(month, year, currentState.categories);
-    } else if (_currentUserId != null) {
+    if (_currentUserId != null) {
       await loadTransactions(_currentUserId!, month: month, year: year);
     }
   }
@@ -161,14 +152,15 @@ class TransactionCubit extends Cubit<TransactionState> {
   }
 
   List<CategoryEntity> get allCategories => List.unmodifiable(_categories);
-  List<TransactionEntity> get allTransactions => List.unmodifiable(_allTransactions);
+  List<TransactionEntity> get allTransactions =>
+      List.unmodifiable(_yearCache.values.expand((list) => list).toList());
 
   // ─── Datos para Reportes (calculados desde memoria, sin Firestore) ──────────
 
   /// Gastos agrupados por categoría para el mes/año seleccionado.
   Map<String, double> getExpensesByCategory(int month, int year) {
     final result = <String, double>{};
-    for (final tx in _allTransactions) {
+    for (final tx in _yearCache.values.expand((l) => l)) {
       if (tx.type != TransactionType.expense) continue;
       if (tx.date.month != month || tx.date.year != year) continue;
       result[tx.categoryId] = (result[tx.categoryId] ?? 0) + tx.amount;
@@ -179,7 +171,7 @@ class TransactionCubit extends Cubit<TransactionState> {
   /// Ingresos agrupados por categoría para el mes/año seleccionado.
   Map<String, double> getIncomesByCategory(int month, int year) {
     final result = <String, double>{};
-    for (final tx in _allTransactions) {
+    for (final tx in _yearCache.values.expand((l) => l)) {
       if (tx.type != TransactionType.income) continue;
       if (tx.date.month != month || tx.date.year != year) continue;
       result[tx.categoryId] = (result[tx.categoryId] ?? 0) + tx.amount;
@@ -191,7 +183,7 @@ class TransactionCubit extends Cubit<TransactionState> {
   /// Retorna mapa de categoryId → lista de 12 montos (enero=0 … diciembre=11).
   Map<String, List<double>> getAnnualByCategory(int year, TransactionType type) {
     final result = <String, List<double>>{};
-    for (final tx in _allTransactions) {
+    for (final tx in _yearCache.values.expand((l) => l)) {
       if (tx.type != type) continue;
       if (tx.date.year != year) continue;
       result.putIfAbsent(tx.categoryId, () => List.filled(12, 0.0));
@@ -206,7 +198,7 @@ class TransactionCubit extends Cubit<TransactionState> {
     int month,
     int year,
   ) {
-    return _allTransactions
+    return _yearCache.values.expand((l) => l)
         .where(
           (tx) =>
               tx.categoryId == categoryId &&
@@ -228,7 +220,7 @@ class TransactionCubit extends Cubit<TransactionState> {
     for (int i = months - 1; i >= 0; i--) {
       final date = DateTime(now.year, now.month - i, 1);
       double inc = 0, exp = 0;
-      for (final tx in _allTransactions) {
+      for (final tx in _yearCache.values.expand((l) => l)) {
         if (tx.date.month != date.month || tx.date.year != date.year) continue;
         if (tx.type == TransactionType.income) {
           inc += tx.amount;
@@ -243,7 +235,7 @@ class TransactionCubit extends Cubit<TransactionState> {
 
   /// Top [limit] transacciones de egreso del mes/año seleccionado, ordenadas por monto.
   List<TransactionEntity> getTopExpenses(int month, int year, {int limit = 5}) {
-    final filtered = _allTransactions
+    final filtered = _yearCache.values.expand((l) => l)
         .where(
           (tx) =>
               tx.type == TransactionType.expense &&
@@ -283,7 +275,7 @@ class TransactionCubit extends Cubit<TransactionState> {
 
   @override
   Future<void> close() {
-    _transactionSubscription?.cancel();
+    _yearStreamSubscription?.cancel();
     return super.close();
   }
 }
