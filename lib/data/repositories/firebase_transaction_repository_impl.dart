@@ -15,7 +15,6 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
   Query<Map<String, dynamic>> _yearQuery(String userId, int year) {
     return _firestore
         .collection('transactions')
-        .where('userId', isEqualTo: userId)
         .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime(year, 1, 1)))
         .where('date', isLessThan: Timestamp.fromDate(DateTime(year + 1, 1, 1)))
         .orderBy('date', descending: true);
