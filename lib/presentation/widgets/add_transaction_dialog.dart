@@ -5,9 +5,11 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/utils/app_theme.dart';
 import '../../core/utils/icon_map.dart';
+import '../../domain/entities/savings_movement_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/entities/transaction_type.dart';
 import '../../domain/entities/category_entity.dart';
+import '../blocs/savings_cubit.dart';
 import '../blocs/transaction_cubit.dart';
 import '../blocs/transaction_state.dart';
 import '../blocs/auth_cubit.dart';
@@ -35,11 +37,21 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
     'inc_prestamo',
     'inc_devolucion',
   };
+  static const _savingsCategoryIds = {'exp_retiro_ahorro'};
 
   bool get _isReadOnly =>
       _isEditing &&
       (widget.transaction!.loanId != null ||
-          _loanCategoryIds.contains(widget.transaction!.categoryId));
+          widget.transaction!.savingsMovementId != null ||
+          _loanCategoryIds.contains(widget.transaction!.categoryId) ||
+          _savingsCategoryIds.contains(widget.transaction!.categoryId));
+
+  // Solo se puede mover a Ahorros un ingreso normal ya guardado (no uno
+  // generado automáticamente por préstamos/ahorros, ni uno nuevo sin guardar).
+  bool get _canMoveToSavings =>
+      _isEditing &&
+      !_isReadOnly &&
+      widget.transaction!.type == TransactionType.income;
 
   @override
   void initState() {
@@ -160,12 +172,24 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                               fontSize: 20,
                               fontWeight: FontWeight.bold),
                         ),
-                        if (_isEditing && !_isReadOnly)
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline,
-                                color: AppColors.danger),
-                            onPressed: _deleteTransaction,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_canMoveToSavings)
+                              IconButton(
+                                icon: Icon(Icons.savings_outlined,
+                                    color: c.primary),
+                                tooltip: 'Mover a Ahorros',
+                                onPressed: _moveToSavings,
+                              ),
+                            if (_isEditing && !_isReadOnly)
+                              IconButton(
+                                icon: const Icon(Icons.delete_outline,
+                                    color: AppColors.danger),
+                                onPressed: _deleteTransaction,
+                              ),
+                          ],
+                        ),
                       ],
                     ),
                     if (_isReadOnly) ...[
@@ -184,7 +208,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Generada automáticamente por un préstamo. Solo lectura.',
+                                'Generada automáticamente. Solo lectura.',
                                 style: TextStyle(
                                     color: c.primary, fontSize: 12),
                               ),
@@ -430,6 +454,57 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
         backgroundColor: c.surface,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+
+  void _moveToSavings() {
+    final c = AppColors.of(context);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: c.surface,
+        title: Text('Mover a Ahorros', style: TextStyle(color: c.textPrimary)),
+        content: Text(
+          'Este ingreso dejará de contar en tu balance mensual y pasará a tu '
+          'saldo de Ahorros. ¿Continuar?',
+          style: TextStyle(color: c.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancelar', style: TextStyle(color: c.iconMuted)),
+          ),
+          TextButton(
+            onPressed: () {
+              final tx = widget.transaction!;
+              context.read<SavingsCubit>().addMovement(
+                    SavingsMovementEntity(
+                      id: const Uuid().v4(),
+                      type: SavingsMovementType.deposit,
+                      amount: tx.amount,
+                      description: tx.description,
+                      date: tx.date,
+                      createdBy: tx.createdBy,
+                    ),
+                  );
+              context.read<TransactionCubit>().deleteTransaction(tx.id);
+              Navigator.pop(ctx);
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Movido a Ahorros',
+                      style: TextStyle(color: c.textPrimary)),
+                  backgroundColor: c.surface,
+                  behavior: SnackBarBehavior.floating,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                ),
+              );
+            },
+            child: Text('Mover', style: TextStyle(color: c.primary)),
+          ),
+        ],
       ),
     );
   }

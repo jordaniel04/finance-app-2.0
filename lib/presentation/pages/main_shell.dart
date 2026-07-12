@@ -36,7 +36,7 @@ class _MainShellState extends State<MainShell> {
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) {
           setState(() => _currentIndex = index);
-          if (index == 3) {
+          if (index == _pages.length - 1) {
             context.read<CategoryCubit>().loadCategories();
           }
         },

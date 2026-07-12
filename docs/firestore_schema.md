@@ -37,13 +37,93 @@ Diseño escalable y tipado para la gestión de finanzas bipersonales bajo Clean 
 - `type` (String): `granted` (Activo) | `received` (Pasivo).
 - `status` (String): `active` | `completed`.
 
+### 5. `savings_movements` (Ahorros — bolsa separada del flujo mensual)
+- `type` (String): `deposit` | `withdrawal`.
+- `amount` (Double): Monto del movimiento.
+- `description` (String): Origen (depósito) o motivo (retiro, obligatorio en UI).
+- `date` (Timestamp).
+- `linkedTransactionId` (String, opcional): en un `withdrawal` o en un
+  depósito creado por "Dividir ingreso", apunta a la `TransactionEntity`
+  vinculada (ver más abajo).
+- `createdBy` (String, opcional).
+- `splitTotalAmount` (Double, opcional): monto total del ingreso original
+  antes de dividir entre mes y ahorros. Presente solo si el depósito nació de
+  "Dividir ingreso" — permite recalcular la transacción vinculada
+  (`splitTotalAmount - amount`) cada vez que se edita este monto, sin que el
+  usuario tenga que tocar los dos lados a mano.
+
+### 6. `app_config/savings_pin` (documento único)
+- `hash` (String): SHA-256 del PIN de acceso al módulo de Ahorros. Compartido
+  entre ambos usuarios (mismo PIN para los 2).
+
 ## Índices Compuestos Requeridos
-- `userId` (ASC) + `date` (DESC) -> Para el feed del Dashboard.
-- `userId` (ASC) + `status` (ASC) -> Para el listado de deudas activas.
+- `date` (DESC) -> Para el feed del Dashboard (query por año, sin filtro de `userId`).
+- `status` (ASC) -> Para el listado de deudas activas.
+
+## Dashboard y préstamos compartidos (sin filtro por `userId`)
+
+Desde `36f9ef8` (fix: remove userId filter to show all transactions on shared dashboard),
+las queries de `transactions` (`firebase_transaction_repository_impl.dart`) y `loans`
+(`firebase_loan_repository_impl.dart`) **ya no filtran por `userId`** — devuelven todos
+los documentos de la colección para cualquier usuario autenticado. El campo `userId` se
+conserva solo como dato informativo/auditoría (`createdBy`), no como control de acceso.
+
+El control de acceso real es la **whitelist de correos en tiempo de compilación**
+(`auth_constants.dart` + `AuthCubit`), no las security rules por `userId`. Ver
+[auth_logic.md](auth_logic.md).
+
+## Ahorros: bolsa separada, oculta y sin filtrar el cálculo mensual
+
+`transactions` ganó un campo opcional `savingsMovementId` (mismo patrón que
+`loanId`). El flujo es intencionalmente asimétrico entre depósito y retiro:
+
+- **Depósito** (`SavingsMovementType.deposit`): crea únicamente un
+  `savings_movement`. **No toca `transactions` ni el Dashboard/Reportes** —
+  el dinero jamás aparece como ingreso mensual. Se puede crear de dos formas:
+  depósito directo desde `SavingsPage`, o "Mover a Ahorros" desde una
+  transacción de ingreso ya existente en `AddTransactionDialog` (botón
+  `Icons.savings_outlined` junto a Editar/Eliminar, visible solo si la
+  transacción es un ingreso normal editable) — esto elimina la transacción
+  original y crea el `savings_movement` en su lugar.
+- **Retiro** (`SavingsMovementType.withdrawal`): crea **dos documentos a la
+  vez** — un `savings_movement` de tipo `withdrawal` (resta del saldo de
+  Ahorros) y una `TransactionEntity` de gasto normal con
+  `categoryId: 'exp_retiro_ahorro'` y `savingsMovementId` seteado (sí aparece
+  en Dashboard/Reportes, como cualquier gasto real). **Nunca se crea un
+  ingreso** — evita el desbalance de ver un "ingreso fantasma" que no
+  corresponde a dinero nuevo ganado ese mes.
+- **Dividir ingreso**: tercera forma de crear un depósito, junto a directo y
+  "Mover a Ahorros". Un solo formulario (`_SplitIncomeDialog`) pide el monto
+  total y cuánto va a Ahorros; crea a la vez la transacción de ingreso por
+  `total - montoAhorros` (visible en Dashboard) y el depósito por
+  `montoAhorros` con `splitTotalAmount: total` (invisible en Dashboard).
+  Editar después el monto del depósito recalcula sola la transacción
+  vinculada para que la suma nunca se descuadre del total original.
+- El módulo vive **dentro de Configuración** (no como tab propio del
+  `MainShell`, para no ser visible/accesible de forma casual):
+  `SettingsPage` → "Ahorros" → `SavingsPinGate` → `SavingsPage`, protegido
+  por un **PIN de exactamente 4 dígitos** (hash SHA-256 en
+  `app_config/savings_pin`), independiente del login de Google.
+- La transacción de retiro es de solo lectura en `AddTransactionDialog`
+  (mismo trato que las transacciones generadas por préstamos).
+- Cada movimiento se puede **editar** (monto/descripción) o **eliminar**
+  desde `SavingsPage` — eliminar un retiro también elimina su transacción
+  vinculada, para no dejar gastos huérfanos en el Dashboard.
+- Todos los montos (saldo total e historial) están **ocultos por defecto**
+  (`••••••`) detrás de un único botón de ojo en el `AppBar` de la pantalla.
 
 ## Políticas de Seguridad (Security Rules)
 ```javascript
 match /transactions/{id} {
-  allow read, write: if request.auth != null && request.auth.uid == resource.data.userId;
+  allow read, write: if request.auth != null;
+}
+match /loans/{id} {
+  allow read, write: if request.auth != null;
+}
+match /savings_movements/{id} {
+  allow read, write: if request.auth != null;
+}
+match /app_config/{id} {
+  allow read, write: if request.auth != null;
 }
 ```

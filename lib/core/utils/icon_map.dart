@@ -11,6 +11,7 @@ const Map<String, int> kIconCodePoints = {
   'account_balance': 0xe040,
   'sync_alt': 0xe630,
   'paid': 0xe46a,
+  'savings': 0xf1f9c,
   // Hogar / servicios
   'home': 0xe318,
   'water_drop': 0xf05a2,

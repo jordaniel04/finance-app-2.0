@@ -16,6 +16,7 @@ class TransactionModel extends TransactionEntity {
     super.updatedAt,
     super.updatedBy,
     super.loanId,
+    super.savingsMovementId,
   });
 
   factory TransactionModel.fromMap(Map<String, dynamic> map, String id) {
@@ -59,6 +60,7 @@ class TransactionModel extends TransactionEntity {
       updatedAt: parsedUpdatedAt,
       updatedBy: map['updatedBy'] as String?,
       loanId: map['loanId'] as String?,
+      savingsMovementId: map['savingsMovementId'] as String?,
     );
   }
 
@@ -75,6 +77,7 @@ class TransactionModel extends TransactionEntity {
       if (updatedAt != null) 'updatedAt': Timestamp.fromDate(updatedAt!),
       if (updatedBy != null) 'updatedBy': updatedBy,
       if (loanId != null) 'loanId': loanId,
+      if (savingsMovementId != null) 'savingsMovementId': savingsMovementId,
     };
   }
 }

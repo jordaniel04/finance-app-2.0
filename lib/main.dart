@@ -10,6 +10,7 @@ import 'core/utils/app_theme.dart';
 import 'data/repositories/ai_tip_repository.dart';
 import 'data/repositories/firebase_auth_repository_impl.dart';
 import 'data/repositories/firebase_loan_repository_impl.dart';
+import 'data/repositories/firebase_savings_repository_impl.dart';
 import 'data/repositories/firebase_transaction_repository_impl.dart';
 import 'presentation/blocs/ai_tip_cubit.dart';
 import 'firebase_options.dart';
@@ -17,6 +18,7 @@ import 'presentation/blocs/auth_cubit.dart';
 import 'presentation/blocs/auth_state.dart';
 import 'presentation/blocs/category_cubit.dart';
 import 'presentation/blocs/loan_cubit.dart';
+import 'presentation/blocs/savings_cubit.dart';
 import 'presentation/blocs/theme_cubit.dart';
 import 'presentation/blocs/transaction_cubit.dart';
 import 'presentation/pages/login_page.dart';
@@ -62,6 +64,7 @@ class MyApp extends StatelessWidget {
         RepositoryProvider(create: (_) => FirebaseAuthRepositoryImpl()),
         RepositoryProvider(create: (_) => FirebaseTransactionRepositoryImpl()),
         RepositoryProvider(create: (_) => FirebaseLoanRepositoryImpl()),
+        RepositoryProvider(create: (_) => FirebaseSavingsRepositoryImpl()),
         RepositoryProvider(create: (_) => AiTipRepository()),
       ],
       child: MultiBlocProvider(
@@ -84,6 +87,10 @@ class MyApp extends StatelessWidget {
           BlocProvider<LoanCubit>(
             create: (context) =>
                 LoanCubit(context.read<FirebaseLoanRepositoryImpl>()),
+          ),
+          BlocProvider<SavingsCubit>(
+            create: (context) =>
+                SavingsCubit(context.read<FirebaseSavingsRepositoryImpl>()),
           ),
           BlocProvider<AiTipCubit>(
             create: (context) => AiTipCubit(context.read<AiTipRepository>()),

@@ -381,6 +381,13 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
         colorValue: 0xFFEC407A,
         type: TransactionType.expense,
       ),
+      CategoryModel(
+        id: 'exp_retiro_ahorro',
+        name: 'Retiro de Ahorros',
+        iconName: 'savings',
+        colorValue: 0xFF00897B,
+        type: TransactionType.expense,
+      ),
     ];
   }
 }

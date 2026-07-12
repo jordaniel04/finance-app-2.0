@@ -31,7 +31,17 @@ class AiTipRepository {
   AiTipRepository({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
 
-  String get _today => DateFormat('yyyy-MM-dd').format(DateTime.now());
+  /// Ancla fija para calcular períodos interdiarios estables (no depende del año/mes actual).
+  static final DateTime _epoch = DateTime(2026, 1, 1);
+
+  /// ID del período interdiario actual (2 días por período), usado como doc ID en Firestore.
+  /// El mismo consejo se muestra durante 2 días antes de generarse uno nuevo.
+  String get _currentPeriodId {
+    final daysSinceEpoch = DateTime.now().difference(_epoch).inDays;
+    final periodIndex = daysSinceEpoch ~/ 2;
+    final periodStart = _epoch.add(Duration(days: periodIndex * 2));
+    return DateFormat('yyyy-MM-dd').format(periodStart);
+  }
 
   Future<({String tip, bool seenByMe})> getTodayTip(
     String userId,
@@ -52,7 +62,7 @@ class AiTipRepository {
           .collection('ai_tips')
           .doc('shared')
           .collection('daily')
-          .doc(_today)
+          .doc(_currentPeriodId)
           .update({'seenBy': FieldValue.arrayUnion([userId])});
     } catch (_) {}
   }
@@ -98,7 +108,7 @@ class AiTipRepository {
           .collection('ai_tips')
           .doc('shared')
           .collection('daily')
-          .doc(_today)
+          .doc(_currentPeriodId)
           .get();
       if (!doc.exists) return null;
       final data = doc.data()!;
@@ -115,7 +125,7 @@ class AiTipRepository {
         .collection('ai_tips')
         .doc('shared')
         .collection('daily')
-        .doc(_today)
+        .doc(_currentPeriodId)
         .set({'tip': tip, 'generatedAt': Timestamp.now(), 'seenBy': []});
   }
 
@@ -207,6 +217,47 @@ class AiTipRepository {
       historySectionBuffer.writeln('- $catName: ${monthlyAmounts.join(' → ')}');
     }
 
+    // Desglose semanal del mes actual (para distinguir gasto puntual vs. recurrente)
+    final weeklySectionBuffer = StringBuffer();
+    for (final catName in top5CatNames) {
+      final weeklyAmounts = <String>[];
+      for (int week = 0; week * 7 < daysInMonth; week++) {
+        final weekStartDay = week * 7 + 1;
+        final weekEndDay = (weekStartDay + 6).clamp(1, daysInMonth);
+        if (weekStartDay > dayOfMonth) break;
+        final total = thisMonth
+            .where((t) =>
+                t.type == TransactionType.expense &&
+                t.date.day >= weekStartDay &&
+                t.date.day <= weekEndDay)
+            .where((t) =>
+                (categories.where((c) => c.id == t.categoryId).firstOrNull?.name ?? 'Otros') ==
+                catName)
+            .fold(0.0, (s, t) => s + t.amount);
+        weeklyAmounts.add('sem${week + 1} ${fmt.format(total)}');
+      }
+      if (weeklyAmounts.any((w) => !w.endsWith('0.00'))) {
+        weeklySectionBuffer.writeln('- $catName: ${weeklyAmounts.join(', ')}');
+      }
+    }
+
+    // % que cada top categoría representa del ingreso mensual
+    final incomeShareBuffer = StringBuffer();
+    if (monthIncome > 0) {
+      for (final catName in top5CatNames) {
+        final catTotal = thisMonth
+            .where((t) => t.type == TransactionType.expense)
+            .where((t) =>
+                (categories.where((c) => c.id == t.categoryId).firstOrNull?.name ?? 'Otros') ==
+                catName)
+            .fold(0.0, (s, t) => s + t.amount);
+        if (catTotal > 0) {
+          final pct = (catTotal / monthIncome * 100).toStringAsFixed(1);
+          incomeShareBuffer.writeln('- $catName: $pct% del ingreso mensual');
+        }
+      }
+    }
+
     // Total de egresos por mes para contexto
     final monthTotals = <String>[];
     for (int i = 3; i >= 1; i--) {
@@ -236,7 +287,13 @@ ${monthTotalsLine.isNotEmpty ? '$monthTotalsLine\n' : ''}
 Evolución de las principales categorías de gasto (últimos 3 meses → mes actual):
 ${historySectionBuffer.toString().trimRight()}
 
-Da UN consejo financiero concreto en 2-3 oraciones basado en las tendencias por categoría. Menciona cifras específicas. Empieza directo con el consejo, sin presentación ni introducción. Sin asteriscos ni markdown.''';
+Desglose semanal del mes actual por categoría (para distinguir un gasto puntual de uno que se repite todas las semanas):
+${weeklySectionBuffer.toString().trimRight().isNotEmpty ? weeklySectionBuffer.toString().trimRight() : 'Sin datos suficientes aún este mes.'}
+
+Peso de cada categoría sobre el ingreso mensual:
+${incomeShareBuffer.toString().trimRight().isNotEmpty ? incomeShareBuffer.toString().trimRight() : 'Sin datos suficientes.'}
+
+Da UN consejo financiero concreto en 2-3 oraciones. Usa el desglose semanal para distinguir si un gasto alto es puntual (concentrado en una sola semana, probablemente ya no se repita este mes) o recurrente (repartido entre varias semanas, tendencia real a vigilar) — no trates un gasto puntual como si fuera a repetirse el resto del mes. Usa el % sobre el ingreso para dar contexto de qué tan significativo es el gasto, no solo el monto en soles. Menciona cifras específicas. Empieza directo con el consejo, sin presentación ni introducción. Sin asteriscos ni markdown.''';
   }
 
   List<String> _top5HistoricalCategories(

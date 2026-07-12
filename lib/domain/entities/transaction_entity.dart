@@ -14,6 +14,7 @@ class TransactionEntity extends Equatable {
   final DateTime? updatedAt;
   final String? updatedBy;
   final String? loanId;
+  final String? savingsMovementId;
 
   const TransactionEntity({
     required this.id,
@@ -28,6 +29,7 @@ class TransactionEntity extends Equatable {
     this.updatedAt,
     this.updatedBy,
     this.loanId,
+    this.savingsMovementId,
   });
 
   @override
@@ -44,5 +46,6 @@ class TransactionEntity extends Equatable {
     updatedAt,
     updatedBy,
     loanId,
+    savingsMovementId,
   ];
 }

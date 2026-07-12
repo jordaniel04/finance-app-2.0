@@ -11,6 +11,7 @@ import '../../domain/entities/transaction_type.dart';
 import '../../domain/entities/category_entity.dart';
 import '../blocs/auth_cubit.dart';
 import '../blocs/auth_state.dart';
+import '../blocs/savings_cubit.dart';
 import '../widgets/add_transaction_dialog.dart';
 import '../widgets/ai_tip_banner.dart';
 
@@ -167,12 +168,13 @@ class DashboardPage extends StatelessWidget {
   void _showAddTransactionDialog(BuildContext context) {
     showDialog(
       context: context,
-      builder: (_) => BlocProvider.value(
-        value: context.read<TransactionCubit>(),
-        child: BlocProvider.value(
-          value: context.read<AuthCubit>(),
-          child: const AddTransactionDialog(),
-        ),
+      builder: (_) => MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: context.read<TransactionCubit>()),
+          BlocProvider.value(value: context.read<AuthCubit>()),
+          BlocProvider.value(value: context.read<SavingsCubit>()),
+        ],
+        child: const AddTransactionDialog(),
       ),
     );
   }
@@ -479,12 +481,14 @@ class _TransactionRow extends StatelessWidget {
       onTap: () {
         final authCubit = context.read<AuthCubit>();
         final transactionCubit = context.read<TransactionCubit>();
+        final savingsCubit = context.read<SavingsCubit>();
         showDialog(
           context: context,
           builder: (context) => MultiBlocProvider(
             providers: [
               BlocProvider.value(value: transactionCubit),
               BlocProvider.value(value: authCubit),
+              BlocProvider.value(value: savingsCubit),
             ],
             child: AddTransactionDialog(transaction: transaction),
           ),

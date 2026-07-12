@@ -4,8 +4,10 @@ import '../../core/utils/app_theme.dart';
 import '../blocs/auth_cubit.dart';
 import '../blocs/auth_state.dart';
 import '../blocs/category_cubit.dart';
+import '../blocs/savings_cubit.dart';
 import '../blocs/theme_cubit.dart';
 import 'categories_page.dart';
+import 'savings_pin_gate.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -56,6 +58,25 @@ class SettingsPage extends StatelessWidget {
                   builder: (_) => BlocProvider.value(
                     value: categoryCubit,
                     child: const CategoriesPage(),
+                  ),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 24),
+          _SectionLabel('Ahorros'),
+          const SizedBox(height: 8),
+          _SettingsItem(
+            icon: Icons.savings_outlined,
+            label: 'Ver ahorros',
+            onTap: () {
+              final savingsCubit = context.read<SavingsCubit>();
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => BlocProvider.value(
+                    value: savingsCubit,
+                    child: const SavingsPinGate(),
                   ),
                 ),
               );

@@ -3,7 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/utils/app_theme.dart';
 import '../blocs/ai_tip_cubit.dart';
 
-/// Banner dismissible para el Dashboard — aparece una vez por día.
+/// Banner dismissible para el Dashboard — aparece una vez cada 2 días.
 class AiTipBanner extends StatelessWidget {
   const AiTipBanner({super.key});
 
