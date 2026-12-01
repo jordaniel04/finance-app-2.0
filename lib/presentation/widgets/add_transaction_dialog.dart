@@ -37,7 +37,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
     'inc_prestamo',
     'inc_devolucion',
   };
-  static const _savingsCategoryIds = {'exp_retiro_ahorro'};
+  static const _savingsCategoryIds = {kSavingsWithdrawalCategoryId};
 
   bool get _isReadOnly =>
       _isEditing &&

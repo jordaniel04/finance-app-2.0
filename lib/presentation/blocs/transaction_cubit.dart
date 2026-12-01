@@ -4,6 +4,7 @@ import '../../domain/entities/category_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/entities/transaction_type.dart';
 import '../../domain/repositories/transaction_repository.dart';
+import '../../domain/services/month_summary.dart';
 import 'transaction_state.dart';
 
 class TransactionCubit extends Cubit<TransactionState> {
@@ -61,60 +62,27 @@ class TransactionCubit extends Cubit<TransactionState> {
     int filterYear,
     List<CategoryEntity> categories,
   ) {
-    final now = DateTime.now();
+    final summary = summarizeMonth(
+      transactions: _yearCache.values.expand((l) => l),
+      month: filterMonth,
+      year: filterYear,
+      now: DateTime.now(),
+    );
 
-    double incomes = 0;
-    double expenses = 0;
-    double todayIncomes = 0;
-    double todayExpenses = 0;
-    double previousBalance = 0;
-    final List<TransactionEntity> filteredTransactions = [];
-
-    for (final entry in _yearCache.entries) {
-      final cacheYear = entry.key;
-      for (final tx in entry.value) {
-        final beforePeriod = cacheYear < filterYear ||
-            (cacheYear == filterYear && tx.date.month < filterMonth);
-        final inPeriod = cacheYear == filterYear && tx.date.month == filterMonth;
-        final isToday = tx.date.year == now.year &&
-            tx.date.month == now.month &&
-            tx.date.day == now.day;
-
-        if (beforePeriod) {
-          previousBalance += tx.type == TransactionType.income ? tx.amount : -tx.amount;
-        }
-
-        if (inPeriod) {
-          filteredTransactions.add(tx);
-          if (tx.type == TransactionType.income) {
-            incomes += tx.amount;
-          } else {
-            expenses += tx.amount;
-          }
-        }
-
-        if (isToday) {
-          if (tx.type == TransactionType.income) {
-            todayIncomes += tx.amount;
-          } else {
-            todayExpenses += tx.amount;
-          }
-        }
-      }
-    }
-
-    filteredTransactions.sort((a, b) => b.date.compareTo(a.date));
+    final filteredTransactions = [...summary.monthTransactions]
+      ..sort((a, b) => b.date.compareTo(a.date));
 
     emit(
       TransactionLoaded(
         transactions: filteredTransactions,
         categories: categories,
-        totalBalance: previousBalance + incomes - expenses,
-        totalIncomes: incomes,
-        totalExpenses: expenses,
-        previousBalance: previousBalance,
-        todayIncomes: todayIncomes,
-        todayExpenses: todayExpenses,
+        totalBalance: summary.totalBalance,
+        totalIncomes: summary.incomes,
+        totalExpenses: summary.expenses,
+        previousBalance: summary.previousBalance,
+        todayIncomes: summary.todayIncomes,
+        todayExpenses: summary.todayExpenses,
+        savingsSpending: summary.savingsSpending,
         selectedMonth: filterMonth,
         selectedYear: filterYear,
       ),
@@ -161,7 +129,7 @@ class TransactionCubit extends Cubit<TransactionState> {
   Map<String, double> getExpensesByCategory(int month, int year) {
     final result = <String, double>{};
     for (final tx in _yearCache.values.expand((l) => l)) {
-      if (tx.type != TransactionType.expense) continue;
+      if (tx.type != TransactionType.expense || tx.isFundedFromSavings) continue;
       if (tx.date.month != month || tx.date.year != year) continue;
       result[tx.categoryId] = (result[tx.categoryId] ?? 0) + tx.amount;
     }
@@ -184,7 +152,7 @@ class TransactionCubit extends Cubit<TransactionState> {
   Map<String, List<double>> getAnnualByCategory(int year, TransactionType type) {
     final result = <String, List<double>>{};
     for (final tx in _yearCache.values.expand((l) => l)) {
-      if (tx.type != type) continue;
+      if (tx.type != type || tx.isFundedFromSavings) continue;
       if (tx.date.year != year) continue;
       result.putIfAbsent(tx.categoryId, () => List.filled(12, 0.0));
       result[tx.categoryId]![tx.date.month - 1] += tx.amount;
@@ -222,6 +190,7 @@ class TransactionCubit extends Cubit<TransactionState> {
       double inc = 0, exp = 0;
       for (final tx in _yearCache.values.expand((l) => l)) {
         if (tx.date.month != date.month || tx.date.year != date.year) continue;
+        if (tx.isFundedFromSavings) continue;
         if (tx.type == TransactionType.income) {
           inc += tx.amount;
         } else {
@@ -239,12 +208,24 @@ class TransactionCubit extends Cubit<TransactionState> {
         .where(
           (tx) =>
               tx.type == TransactionType.expense &&
+              !tx.isFundedFromSavings &&
               tx.date.month == month &&
               tx.date.year == year,
         )
         .toList()
       ..sort((a, b) => b.amount.compareTo(a.amount));
     return filtered.take(limit).toList();
+  }
+
+  /// Gastos que salieron de Ahorros en un mes (no cuentan en Egresos), más recientes primero.
+  List<TransactionEntity> getSavingsSpending(int month, int year) {
+    return summarizeMonth(
+      transactions: _yearCache.values.expand((l) => l),
+      month: month,
+      year: year,
+      now: DateTime.now(),
+    ).savingsTransactions
+      ..sort((a, b) => b.date.compareTo(a.date));
   }
 
   // ────────────────────────────────────────────────────────────────────────────

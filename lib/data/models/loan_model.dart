@@ -52,6 +52,7 @@ class LoanModel extends LoanEntity {
     required super.payments,
     super.createdAt,
     super.createdBy,
+    super.fundedFromSavings,
   });
 
   factory LoanModel.fromMap(Map<String, dynamic> map, String id) {
@@ -91,6 +92,7 @@ class LoanModel extends LoanEntity {
       payments: payments,
       createdAt: map['createdAt'] != null ? parseDate(map['createdAt']) : null,
       createdBy: map['createdBy'] as String?,
+      fundedFromSavings: map['fundedFromSavings'] as bool? ?? false,
     );
   }
 
@@ -113,6 +115,7 @@ class LoanModel extends LoanEntity {
       'payments': paymentsData,
       'createdAt': createdAt != null ? Timestamp.fromDate(createdAt!) : null,
       'createdBy': createdBy,
+      'fundedFromSavings': fundedFromSavings,
     };
   }
 }

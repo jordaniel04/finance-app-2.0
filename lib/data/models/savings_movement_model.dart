@@ -11,6 +11,7 @@ class SavingsMovementModel extends SavingsMovementEntity {
     super.linkedTransactionId,
     super.createdBy,
     super.splitTotalAmount,
+    super.loanId,
   });
 
   factory SavingsMovementModel.fromMap(Map<String, dynamic> map, String id) {
@@ -33,6 +34,7 @@ class SavingsMovementModel extends SavingsMovementEntity {
       linkedTransactionId: map['linkedTransactionId'] as String?,
       createdBy: map['createdBy'] as String?,
       splitTotalAmount: (map['splitTotalAmount'] as num?)?.toDouble(),
+      loanId: map['loanId'] as String?,
     );
   }
 
@@ -45,6 +47,7 @@ class SavingsMovementModel extends SavingsMovementEntity {
       if (linkedTransactionId != null) 'linkedTransactionId': linkedTransactionId,
       if (createdBy != null) 'createdBy': createdBy,
       if (splitTotalAmount != null) 'splitTotalAmount': splitTotalAmount,
+      if (loanId != null) 'loanId': loanId,
     };
   }
 }

@@ -22,6 +22,8 @@ class TransactionLoaded extends TransactionState {
   final double previousBalance;
   final double todayIncomes;
   final double todayExpenses;
+  /// Total de gastos que salieron de Ahorros en el mes (no suma a [totalExpenses]).
+  final double savingsSpending;
   final int selectedMonth;
   final int selectedYear;
 
@@ -34,6 +36,7 @@ class TransactionLoaded extends TransactionState {
     required this.previousBalance,
     required this.todayIncomes,
     required this.todayExpenses,
+    this.savingsSpending = 0,
     required this.selectedMonth,
     required this.selectedYear,
   });
@@ -48,6 +51,7 @@ class TransactionLoaded extends TransactionState {
     previousBalance,
     todayIncomes,
     todayExpenses,
+    savingsSpending,
     selectedMonth,
     selectedYear,
   ];

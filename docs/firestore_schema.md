@@ -21,6 +21,8 @@ Diseño escalable y tipado para la gestión de finanzas bipersonales bajo Clean 
 - `categoryId` (String): Referencia a la categoría.
 - `type` (String): `income` | `expense`.
 - `loanId` (String, Opcional): Referencia si el movimiento pertenece al pago de un préstamo.
+- `fixedExpenseId` (String, Opcional): gasto fijo al que pertenece el pago (ver "Gastos fijos").
+- `period` (String, Opcional): mes que cubre un pago de gasto fijo, `yyyy-MM`.
 
 ### 3. `categories` (Categorización)
 - `userId` (String | null): Propietario o `null` para globales.
@@ -88,8 +90,10 @@ El control de acceso real es la **whitelist de correos en tiempo de compilación
 - **Retiro** (`SavingsMovementType.withdrawal`): crea **dos documentos a la
   vez** — un `savings_movement` de tipo `withdrawal` (resta del saldo de
   Ahorros) y una `TransactionEntity` de gasto normal con
-  `categoryId: 'exp_retiro_ahorro'` y `savingsMovementId` seteado (sí aparece
-  en Dashboard/Reportes, como cualquier gasto real). **Nunca se crea un
+  `categoryId: 'exp_retiro_ahorro'` y `savingsMovementId` seteado. Aparece en el
+  listado del mes, pero **no** resta al saldo general ni suma a Egresos: se muestra aparte
+  como "Gastado desde Ahorros" (Dashboard y Reportes), con un "Total gastado" que suma ambos.
+  La lógica está en `lib/domain/services/month_summary.dart`. **Nunca se crea un
   ingreso** — evita el desbalance de ver un "ingreso fantasma" que no
   corresponde a dinero nuevo ganado ese mes.
 - **Dividir ingreso**: tercera forma de crear un depósito, junto a directo y
@@ -112,6 +116,31 @@ El control de acceso real es la **whitelist de correos en tiempo de compilación
 - Todos los montos (saldo total e historial) están **ocultos por defecto**
   (`••••••`) detrás de un único botón de ojo en el `AppBar` de la pantalla.
 
+## Gastos fijos (`fixed_expenses`)
+
+Lista de gastos que se repiten cada mes (luz, agua, celular, alquiler...). El monto es una
+**referencia**: cada pago real puede ser distinto.
+
+- `name` (String), `categoryId` (String, `exp_*`), `expectedAmount` (Double, monto aproximado).
+- `dayOfMonth` (Int, 1–31): día de vencimiento; en meses cortos se usa el último día.
+- `startMonth` (String, `yyyy-MM`), `endMonth` (String, opcional; null = vigente).
+- `active` (Bool): inactivo no aparece en "Compromisos del mes", pero conserva su historial.
+- `createdBy`, `createdAt`.
+
+Un pago es una `transactions` normal de gasto con `fixedExpenseId` y `period`. Así entra al saldo
+general y a los reportes, sin duplicarse. El estado del mes se calcula en memoria
+(`lib/domain/services/fixed_expense_status.dart`):
+
+- **Pagado**: existe un pago con ese `fixedExpenseId` y `period`.
+- **Vencido**: no pagado y ya pasó el día de vencimiento.
+- **Pendiente**: en cualquier otro caso.
+
+Referencia efectiva para "lo que falta": promedio de los 3 pagos anteriores más recientes;
+con menos de 2 pagos anteriores, se usa `expectedAmount`. Un pago más de 20 % arriba de esa
+referencia se marca "Más alto de lo usual" (solo informativo).
+
+Eliminar un gasto fijo borra solo la referencia: sus pagos se conservan como gastos normales.
+
 ## Políticas de Seguridad (Security Rules)
 ```javascript
 match /transactions/{id} {
@@ -127,3 +156,18 @@ match /app_config/{id} {
   allow read, write: if request.auth != null;
 }
 ```
+
+## Préstamos financiados desde Ahorros (`loans.fundedFromSavings`)
+
+- `loans/{id}.fundedFromSavings` (Bool, default `false`): el préstamo sale de Ahorros y sus
+  devoluciones vuelven a Ahorros. Los préstamos con `false` siguen el flujo del saldo general.
+- Los movimientos de un préstamo financiado se derivan del documento del préstamo, con IDs
+  determinísticos (escritos y borrados en un solo `WriteBatch`):
+  - `savings_movements/{loanId}_out`: retiro por el monto prestado (sin transacción).
+  - `savings_movements/{loanId}_pay_{paymentId}`: depósito con la parte de **capital** del pago.
+  - `transactions/{loanId}_int_{paymentId}`: ingreso `inc_devolucion` con la parte de **interés**.
+- Reparto capital/interés: capital primero, en el orden de `payments`
+  (`lib/domain/services/loan_savings_allocator.dart`).
+- `savings_movements.loanId` (String, opcional): movimientos de préstamo, de solo lectura en Ahorros.
+- `transactions.loanId` y `transactions.savingsMovementId` ahora se guardan al crear (antes se
+  descartaban; los préstamos anteriores no los tienen).

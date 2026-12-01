@@ -51,6 +51,10 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
       userId: transaction.userId,
       createdAt: transaction.createdAt,
       createdBy: transaction.createdBy,
+      loanId: transaction.loanId,
+      savingsMovementId: transaction.savingsMovementId,
+      fixedExpenseId: transaction.fixedExpenseId,
+      period: transaction.period,
     );
 
     await _firestore
@@ -74,6 +78,8 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
       updatedAt: transaction.updatedAt,
       updatedBy: transaction.updatedBy,
       loanId: transaction.loanId,
+      fixedExpenseId: transaction.fixedExpenseId,
+      period: transaction.period,
     );
 
     await _firestore

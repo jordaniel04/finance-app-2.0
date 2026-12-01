@@ -36,6 +36,10 @@ class LoanEntity extends Equatable {
   final List<LoanPaymentEntity> payments;
   final DateTime? createdAt;
   final String? createdBy;
+  // true: el préstamo sale de Ahorros y sus devoluciones vuelven a Ahorros.
+  // Sus movimientos derivados (retiro, depósitos, intereses) se generan desde
+  // este documento; ver FirebaseLoanRepositoryImpl._writeFundedDerived.
+  final bool fundedFromSavings;
 
   const LoanEntity({
     required this.id,
@@ -52,9 +56,15 @@ class LoanEntity extends Equatable {
     required this.payments,
     this.createdAt,
     this.createdBy,
+    this.fundedFromSavings = false,
   });
 
-  double get pendingAmount => totalAmount - paidAmount;
+  /// Nunca negativo: un pago con interés extra puede dejar paidAmount > totalAmount.
+  double get pendingAmount {
+    final pending = totalAmount - paidAmount;
+    return pending < 0 ? 0 : pending;
+  }
+
   double get interest => totalAmount - originalAmount;
   double get progressPercent =>
       totalAmount == 0 ? 0 : (paidAmount / totalAmount).clamp(0.0, 1.0);
@@ -75,5 +85,6 @@ class LoanEntity extends Equatable {
     payments,
     createdAt,
     createdBy,
+    fundedFromSavings,
   ];
 }

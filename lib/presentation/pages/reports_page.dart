@@ -4,9 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import '../../core/utils/app_theme.dart';
 import '../../core/utils/icon_map.dart';
-import '../../data/repositories/ai_tip_repository.dart';
-import '../blocs/auth_cubit.dart';
-import '../blocs/auth_state.dart';
 import '../../domain/entities/category_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/entities/transaction_type.dart';
@@ -30,7 +27,7 @@ class _ReportsPageState extends State<ReportsPage>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _selectedMonth = DateTime.now().month;
     _selectedYear = DateTime.now().year;
   }
@@ -197,7 +194,6 @@ class _ReportsPageState extends State<ReportsPage>
             Tab(text: 'Anual'),
             Tab(text: 'Detalle'),
             Tab(text: 'Comparar'),
-            Tab(text: 'Consejos IA'),
           ],
         ),
       ),
@@ -248,7 +244,6 @@ class _ReportsPageState extends State<ReportsPage>
                 cubit: cubit,
                 categories: categories,
               ),
-              const _IaHistoryTab(),
             ],
           );
         },
@@ -280,8 +275,9 @@ class _MensualTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final expenses = cubit.getExpensesByCategory(month, year);
     final incomes = cubit.getIncomesByCategory(month, year);
+    final savings = cubit.getSavingsSpending(month, year);
 
-    if (expenses.isEmpty && incomes.isEmpty) {
+    if (expenses.isEmpty && incomes.isEmpty && savings.isEmpty) {
       return const _EmptyState(message: 'Sin transacciones\npara este período.');
     }
 
@@ -301,6 +297,13 @@ class _MensualTab extends StatelessWidget {
               dataByCategory: expenses,
               categories: categories,
               onCategoryTap: onCategoryTap),
+          const SizedBox(height: 24),
+        ],
+        if (savings.isNotEmpty) ...[
+          _SavingsSpendingSection(
+            transactions: savings,
+            expensesTotal: expenses.values.fold(0.0, (s, v) => s + v),
+          ),
           const SizedBox(height: 24),
         ],
         if (incomes.isNotEmpty) ...[
@@ -323,6 +326,101 @@ class _MensualTab extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// Gastos desde Ahorros del mes. No cuentan en Egresos ni en el saldo general.
+class _SavingsSpendingSection extends StatelessWidget {
+  final List<TransactionEntity> transactions;
+  final double expensesTotal;
+
+  const _SavingsSpendingSection({
+    required this.transactions,
+    required this.expensesTotal,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final fmt = NumberFormat.currency(locale: 'en_US', symbol: 'S/.', decimalDigits: 2);
+    final savingsTotal = transactions.fold(0.0, (s, t) => s + t.amount);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SectionHeader(label: 'Gastos desde Ahorros', color: c.primary),
+        const SizedBox(height: 4),
+        Text(
+          'No cuentan en Egresos ni en el saldo general.',
+          style: TextStyle(color: c.textMuted, fontSize: 12),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: c.surfaceBorder),
+          ),
+          child: Column(
+            children: [
+              for (final t in transactions)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 56,
+                        child: Text(
+                          DateFormat('d MMM', 'es_PE').format(t.date),
+                          style: TextStyle(color: c.textMuted, fontSize: 12),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          t.description.isEmpty ? 'Sin descripción' : t.description,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.textPrimary, fontSize: 13),
+                        ),
+                      ),
+                      Text(
+                        fmt.format(t.amount),
+                        style: TextStyle(
+                          color: c.textPrimary,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const Divider(height: 24),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Gastado desde Ahorros',
+                        style: TextStyle(color: c.textSecondary, fontSize: 13)),
+                  ),
+                  Text(fmt.format(savingsTotal),
+                      style: TextStyle(color: c.textPrimary, fontSize: 13)),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text('Total gastado (egresos + ahorros)',
+                        style: TextStyle(color: c.textPrimary, fontSize: 13, fontWeight: FontWeight.w600)),
+                  ),
+                  Text(fmt.format(expensesTotal + savingsTotal),
+                      style: TextStyle(color: c.textPrimary, fontSize: 13, fontWeight: FontWeight.bold)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 // TAB 2 — ANUAL
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -1521,150 +1619,6 @@ class _CompararSection extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// TAB 5 — CONSEJOS IA
-// ═══════════════════════════════════════════════════════════════════════════════
-
-class _IaHistoryTab extends StatefulWidget {
-  const _IaHistoryTab();
-
-  @override
-  State<_IaHistoryTab> createState() => _IaHistoryTabState();
-}
-
-class _IaHistoryTabState extends State<_IaHistoryTab> {
-  final List<AiTipEntry> _entries = [];
-  bool _loading = true;
-  bool _loadingMore = false;
-  bool _hasMore = true;
-  static const _pageSize = 7;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadPage();
-  }
-
-  Future<void> _loadPage() async {
-    final authState = context.read<AuthCubit>().state;
-    if (authState is! Authenticated) {
-      setState(() => _loading = false);
-      return;
-    }
-    final userId = authState.user.id;
-    final lastDoc = _entries.isNotEmpty ? _entries.last.snapshot : null;
-    final page = await context.read<AiTipRepository>().getHistory(
-          userId,
-          startAfter: lastDoc,
-          pageSize: _pageSize,
-        );
-    if (mounted) {
-      setState(() {
-        _entries.addAll(page);
-        _hasMore = page.length == _pageSize;
-        _loading = false;
-        _loadingMore = false;
-      });
-    }
-  }
-
-  Future<void> _loadMore() async {
-    if (_loadingMore || !_hasMore) return;
-    setState(() => _loadingMore = true);
-    await _loadPage();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    final dateFmt = DateFormat("EEEE d 'de' MMMM yyyy", 'es_PE');
-
-    if (_loading) {
-      return Center(child: CircularProgressIndicator(color: c.primary));
-    }
-
-    if (_entries.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.auto_awesome_rounded, color: c.textDisabled, size: 48),
-            const SizedBox(height: 16),
-            Text(
-              'Aún no hay consejos guardados.\nAparecerán aquí cada día.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: c.textMuted, fontSize: 15),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListView.separated(
-      padding: const EdgeInsets.all(16),
-      itemCount: _entries.length + (_hasMore ? 1 : 0),
-      separatorBuilder: (_, _) => const SizedBox(height: 12),
-      itemBuilder: (context, i) {
-        if (i == _entries.length) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Center(
-              child: _loadingMore
-                  ? CircularProgressIndicator(color: c.primary)
-                  : TextButton.icon(
-                      onPressed: _loadMore,
-                      icon: Icon(Icons.expand_more_rounded, color: c.primary),
-                      label: Text('Cargar más',
-                          style: TextStyle(color: c.primary)),
-                    ),
-            ),
-          );
-        }
-        final entry = _entries[i];
-        final dateLabel = dateFmt.format(entry.generatedAt);
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: c.surfaceBorder),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.auto_awesome_rounded, color: c.primary, size: 16),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      dateLabel,
-                      style: TextStyle(
-                        color: c.textMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                entry.tip,
-                style: TextStyle(
-                  color: c.textSecondary,
-                  fontSize: 14,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 }

@@ -7,6 +7,8 @@ import '../blocs/category_cubit.dart';
 import '../blocs/savings_cubit.dart';
 import '../blocs/theme_cubit.dart';
 import 'categories_page.dart';
+import 'fixed_expenses_page.dart';
+import 'monthly_commitments_page.dart';
 import 'savings_pin_gate.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -62,6 +64,26 @@ class SettingsPage extends StatelessWidget {
                 ),
               );
             },
+          ),
+          const SizedBox(height: 24),
+          _SectionLabel('Gastos fijos'),
+          const SizedBox(height: 8),
+          _SettingsItem(
+            icon: Icons.repeat_rounded,
+            label: 'Gastos fijos',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const FixedExpensesPage()),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _SettingsItem(
+            icon: Icons.event_note_outlined,
+            label: 'Compromisos del mes',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const MonthlyCommitmentsPage()),
+            ),
           ),
           const SizedBox(height: 24),
           _SectionLabel('Ahorros'),
