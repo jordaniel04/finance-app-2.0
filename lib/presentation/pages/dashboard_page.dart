@@ -13,10 +13,12 @@ import '../blocs/auth_cubit.dart';
 import '../blocs/auth_state.dart';
 import '../blocs/savings_cubit.dart';
 import '../widgets/add_transaction_dialog.dart';
-import '../widgets/ai_tip_banner.dart';
+import '../widgets/upcoming_fixed_expenses_card.dart';
 
 class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key});
+  final VoidCallback? onSwitchWorkspace;
+
+  const DashboardPage({super.key, this.onSwitchWorkspace});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +37,15 @@ class DashboardPage extends StatelessWidget {
             fontSize: 20,
           ),
         ),
-        actions: [_MonthPickerButton()],
+        actions: [
+          if (onSwitchWorkspace != null)
+            IconButton(
+              tooltip: 'Cambiar de espacio',
+              icon: Icon(Icons.apps_rounded, color: c.textSecondary),
+              onPressed: onSwitchWorkspace,
+            ),
+          _MonthPickerButton(),
+        ],
       ),
       body: BlocBuilder<TransactionCubit, TransactionState>(
         builder: (context, state) {
@@ -81,7 +91,11 @@ class DashboardPage extends StatelessWidget {
               children: [
                 Column(
                   children: [
-                    const AiTipBanner(),
+                    if (!isLoading)
+                      UpcomingFixedExpensesCard(
+                        transactions:
+                            context.read<TransactionCubit>().allTransactions,
+                      ),
                     Expanded(
                       child: RefreshIndicator(
                         onRefresh: () {
@@ -525,11 +539,50 @@ class _TransactionRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(categoryName,
-                      style: TextStyle(
-                          color: c.textPrimary,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14)),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(categoryName,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                                color: c.textPrimary,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14)),
+                      ),
+                      if (transaction.isFundedFromSavings) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.primaryMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('Ahorros',
+                              style: TextStyle(
+                                  color: c.primary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                      if (transaction.fixedExpenseId != null) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.primaryMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('Fijo',
+                              style: TextStyle(
+                                  color: c.primary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                    ],
+                  ),
                   if (transaction.description.isNotEmpty)
                     Text(transaction.description,
                         style: TextStyle(
@@ -544,7 +597,9 @@ class _TransactionRow extends StatelessWidget {
               style: TextStyle(
                 color: isIncome
                     ? AppColors.income
-                    : AppColors.expense,
+                    : transaction.isFundedFromSavings
+                        ? c.primary
+                        : AppColors.expense,
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
               ),
@@ -568,7 +623,33 @@ class _BottomSummaryBar extends StatelessWidget {
     final fmt = NumberFormat.currency(
         locale: 'en_US', symbol: 'S/.', decimalDigits: 2);
 
-    return Container(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (state.savingsSpending > 0)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: c.summaryBar,
+              border: Border(top: BorderSide(color: c.primary, width: 1.5)),
+            ),
+            child: Row(
+              children: [
+                _BottomItem(
+                    label: 'Gastado desde Ahorros',
+                    value: '-${fmt.format(state.savingsSpending)}',
+                    color: c.primary,
+                    masked: true),
+                _Divider(),
+                _BottomItem(
+                    label: 'Total gastado',
+                    value: fmt.format(state.totalExpenses + state.savingsSpending),
+                    color: c.textPrimary,
+                    masked: true),
+              ],
+            ),
+          ),
+        Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.summaryBar,
@@ -601,6 +682,8 @@ class _BottomSummaryBar extends StatelessWidget {
               masked: true),
         ],
       ),
+        ),
+      ],
     );
   }
 }

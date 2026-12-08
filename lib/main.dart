@@ -7,22 +7,24 @@ import 'package:google_fonts/google_fonts.dart' show GoogleFonts;
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/utils/app_theme.dart';
-import 'data/repositories/ai_tip_repository.dart';
+import 'core/utils/auth_constants.dart';
 import 'data/repositories/firebase_auth_repository_impl.dart';
+import 'data/repositories/firebase_fixed_expense_repository_impl.dart';
 import 'data/repositories/firebase_loan_repository_impl.dart';
 import 'data/repositories/firebase_savings_repository_impl.dart';
 import 'data/repositories/firebase_transaction_repository_impl.dart';
-import 'presentation/blocs/ai_tip_cubit.dart';
 import 'firebase_options.dart';
 import 'presentation/blocs/auth_cubit.dart';
 import 'presentation/blocs/auth_state.dart';
 import 'presentation/blocs/category_cubit.dart';
+import 'presentation/blocs/fixed_expense_cubit.dart';
 import 'presentation/blocs/loan_cubit.dart';
 import 'presentation/blocs/savings_cubit.dart';
 import 'presentation/blocs/theme_cubit.dart';
 import 'presentation/blocs/transaction_cubit.dart';
 import 'presentation/pages/login_page.dart';
 import 'presentation/pages/main_shell.dart';
+import 'presentation/pages/workspace_selector_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -65,7 +67,7 @@ class MyApp extends StatelessWidget {
         RepositoryProvider(create: (_) => FirebaseTransactionRepositoryImpl()),
         RepositoryProvider(create: (_) => FirebaseLoanRepositoryImpl()),
         RepositoryProvider(create: (_) => FirebaseSavingsRepositoryImpl()),
-        RepositoryProvider(create: (_) => AiTipRepository()),
+        RepositoryProvider(create: (_) => FirebaseFixedExpenseRepositoryImpl()),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -92,8 +94,10 @@ class MyApp extends StatelessWidget {
             create: (context) =>
                 SavingsCubit(context.read<FirebaseSavingsRepositoryImpl>()),
           ),
-          BlocProvider<AiTipCubit>(
-            create: (context) => AiTipCubit(context.read<AiTipRepository>()),
+          BlocProvider<FixedExpenseCubit>(
+            create: (context) => FixedExpenseCubit(
+              context.read<FirebaseFixedExpenseRepositoryImpl>(),
+            ),
           ),
         ],
         child: BlocBuilder<ThemeCubit, bool>(
@@ -135,25 +139,22 @@ class AuthWrapper extends StatelessWidget {
           final transactionCubit = context.read<TransactionCubit>();
           final categoryCubit = context.read<CategoryCubit>();
           final loanCubit = context.read<LoanCubit>();
-          final aiTipCubit = context.read<AiTipCubit>();
+          final fixedExpenseCubit = context.read<FixedExpenseCubit>();
           final userId = state.user.id;
           repo.seedDefaultCategoriesIfEmpty().then((_) {
             transactionCubit.loadTransactions(userId);
             transactionCubit.loadCategories();
             categoryCubit.loadCategories();
             loanCubit.loadLoans(userId);
-            Future.delayed(const Duration(seconds: 2), () {
-              aiTipCubit.loadTip(
-                userId,
-                transactionCubit.allTransactions,
-                transactionCubit.allCategories,
-              );
-            });
+            fixedExpenseCubit.loadFixedExpenses();
           });
         }
       },
       builder: (context, state) {
         if (state is Authenticated) {
+          if (AuthConstants.isPersonalSpaceUser(state.user.email)) {
+            return const WorkspaceHost();
+          }
           return const MainShell();
         }
         if (state is AuthLoading || state is AuthInitial) {

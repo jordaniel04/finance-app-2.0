@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/entities/savings_movement_entity.dart';
+import '../../domain/entities/transaction_entity.dart';
 import '../../domain/repositories/savings_repository.dart';
 import 'savings_state.dart';
 
@@ -32,21 +33,65 @@ class SavingsCubit extends Cubit<SavingsState> {
     }
   }
 
-  Future<void> updateMovement(SavingsMovementEntity movement) async {
+  Future<void> addMovementWithTransaction({
+    required SavingsMovementEntity movement,
+    required TransactionEntity transaction,
+  }) async {
     try {
-      await _repository.updateMovement(movement);
+      await _repository.addMovementWithTransaction(
+        movement: movement,
+        transaction: transaction,
+      );
+    } catch (_) {
+      emit(const SavingsError('Error al registrar el movimiento.'));
+    }
+  }
+
+  Future<void> updateMovementWithLinked({
+    required SavingsMovementEntity movement,
+    LinkedTransactionUpdate? linked,
+  }) async {
+    try {
+      await _repository.updateMovementWithLinked(
+        movement: movement,
+        linked: linked,
+      );
     } catch (_) {
       emit(const SavingsError('Error al actualizar el movimiento.'));
     }
   }
 
-  Future<void> deleteMovement(String movementId) async {
+  Future<void> changeMovementType({
+    required SavingsMovementEntity movement,
+    String? removeTransactionId,
+    TransactionEntity? addTransaction,
+  }) async {
     try {
-      await _repository.deleteMovement(movementId);
+      await _repository.changeMovementType(
+        movement: movement,
+        removeTransactionId: removeTransactionId,
+        addTransaction: addTransaction,
+      );
+    } catch (_) {
+      emit(const SavingsError('Error al cambiar el tipo de movimiento.'));
+    }
+  }
+
+  Future<void> deleteMovementWithLinked({
+    required String movementId,
+    String? linkedTransactionId,
+  }) async {
+    try {
+      await _repository.deleteMovementWithLinked(
+        movementId: movementId,
+        linkedTransactionId: linkedTransactionId,
+      );
     } catch (_) {
       emit(const SavingsError('Error al eliminar el movimiento.'));
     }
   }
+
+  Future<double> getBalance() => _repository.getBalance();
 
   Future<bool> hasPin() => _repository.hasPin();
 

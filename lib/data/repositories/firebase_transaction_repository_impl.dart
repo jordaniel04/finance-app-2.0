@@ -51,6 +51,10 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
       userId: transaction.userId,
       createdAt: transaction.createdAt,
       createdBy: transaction.createdBy,
+      loanId: transaction.loanId,
+      savingsMovementId: transaction.savingsMovementId,
+      fixedExpenseId: transaction.fixedExpenseId,
+      period: transaction.period,
     );
 
     await _firestore
@@ -74,6 +78,8 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
       updatedAt: transaction.updatedAt,
       updatedBy: transaction.updatedBy,
       loanId: transaction.loanId,
+      fixedExpenseId: transaction.fixedExpenseId,
+      period: transaction.period,
     );
 
     await _firestore
@@ -309,6 +315,13 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
         name: 'Útiles Agenda',
         iconName: 'menu_book',
         colorValue: 0xFF00BCD4,
+        type: TransactionType.expense,
+      ),
+      CategoryModel(
+        id: 'exp_alquiler_consultorio',
+        name: 'Alquiler Consultorio',
+        iconName: 'work',
+        colorValue: 0xFF26A69A,
         type: TransactionType.expense,
       ),
       CategoryModel(

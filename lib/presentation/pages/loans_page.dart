@@ -13,7 +13,9 @@ import '../blocs/auth_cubit.dart';
 import '../blocs/auth_state.dart';
 import '../blocs/loan_cubit.dart';
 import '../blocs/loan_state.dart';
+import '../blocs/savings_cubit.dart';
 import '../blocs/transaction_cubit.dart';
+import '../widgets/savings_pin_prompt.dart';
 
 final _currencyFmt = NumberFormat.currency(locale: 'es_PE', symbol: 'S/.');
 final _dateFmt = DateFormat('dd/MM/yyyy', 'es_PE');
@@ -471,6 +473,8 @@ class _LoanDetailSheet extends StatelessWidget {
                   const SizedBox(height: 8),
                   _infoRow('Fecha',
                       _dateFmt.format(loan.date), c),
+                  _infoRow('Sale de',
+                      loan.fundedFromSavings ? 'Ahorros' : 'Saldo general', c),
                   if (loan.dueDate != null)
                     _infoRow('Vence',
                         _dateFmt.format(loan.dueDate!), c),
@@ -581,6 +585,7 @@ class _LoanDetailSheet extends StatelessWidget {
       payments: loan.payments,
       createdAt: loan.createdAt,
       createdBy: loan.createdBy,
+      fundedFromSavings: loan.fundedFromSavings,
     );
     await loanCubit.updateLoan(updated);
 
@@ -659,6 +664,7 @@ class _AddLoanDialogState extends State<_AddLoanDialog> {
   LoanDirection _direction = LoanDirection.lent;
   DateTime _date = DateTime.now();
   DateTime? _dueDate;
+  bool _fromSavings = false;
   bool _saving = false;
 
   @override
@@ -720,6 +726,23 @@ class _AddLoanDialogState extends State<_AddLoanDialog> {
                 ],
               ),
               const SizedBox(height: 14),
+
+              // Origen del dinero (solo al prestar)
+              if (_direction == LoanDirection.lent) ...[
+                Text('¿De dónde sale el dinero?',
+                    style: TextStyle(color: c.textMuted, fontSize: 13)),
+                const SizedBox(height: 8),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('Saldo general')),
+                    ButtonSegment(value: true, label: Text('Ahorros')),
+                  ],
+                  selected: {_fromSavings},
+                  onSelectionChanged: (s) =>
+                      setState(() => _fromSavings = s.first),
+                ),
+                const SizedBox(height: 14),
+              ],
 
               _buildField(
                 context,
@@ -888,6 +911,23 @@ class _AddLoanDialogState extends State<_AddLoanDialog> {
   Future<void> _submit(BuildContext context) async {
     if (!_formKey.currentState!.validate()) return;
 
+    final amountToLend = double.parse(_originalAmountCtrl.text);
+    final fromSavings = _direction == LoanDirection.lent && _fromSavings;
+
+    if (fromSavings) {
+      // Mueve Ahorros: exige PIN y saldo suficiente. El mensaje no muestra el saldo.
+      final balance = await context.read<SavingsCubit>().getBalance();
+      if (!context.mounted) return;
+      if (amountToLend > balance) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Saldo insuficiente en Ahorros.')),
+        );
+        return;
+      }
+      final pinOk = await showSavingsPinPrompt(context);
+      if (!pinOk || !context.mounted) return;
+    }
+
     setState(() => _saving = true);
 
     final userId = widget.authState is Authenticated
@@ -898,7 +938,7 @@ class _AddLoanDialogState extends State<_AddLoanDialog> {
         : '';
 
     final loanCubit = context.read<LoanCubit>();
-    final original = double.parse(_originalAmountCtrl.text);
+    final original = amountToLend;
     final total = double.parse(_totalAmountCtrl.text);
     final loanId = const Uuid().v4();
 
@@ -917,29 +957,31 @@ class _AddLoanDialogState extends State<_AddLoanDialog> {
       payments: const [],
       createdAt: DateTime.now(),
       createdBy: userEmail,
+      fundedFromSavings: fromSavings,
     );
 
+    // El repositorio escribe el préstamo y, si sale de Ahorros, su retiro.
     await loanCubit.addLoan(loan);
 
-    // Crear transacción vinculada automáticamente
-    final txType = _direction == LoanDirection.lent
-        ? TransactionType.expense
-        : TransactionType.income;
-    final txCategory = _direction == LoanDirection.lent
-        ? 'exp_prestamo'
-        : 'inc_prestamo';
-
-    final tx = _buildLinkedTransaction(
-      loanId: loanId,
-      userId: userId,
-      userEmail: userEmail,
-      amount: original,
-      type: txType,
-      categoryId: txCategory,
-      counterparty: _counterpartyCtrl.text.trim(),
-      date: _date,
-    );
-    await widget.transactionCubit.addTransaction(tx);
+    // Préstamos del saldo general: gasto del mes vinculado al préstamo.
+    // Los de Ahorros no crean gasto: el dinero solo cambia de bolsa.
+    if (!fromSavings) {
+      final tx = _buildLinkedTransaction(
+        loanId: loanId,
+        userId: userId,
+        userEmail: userEmail,
+        amount: original,
+        type: _direction == LoanDirection.lent
+            ? TransactionType.expense
+            : TransactionType.income,
+        categoryId: _direction == LoanDirection.lent
+            ? 'exp_prestamo'
+            : 'inc_prestamo',
+        counterparty: _counterpartyCtrl.text.trim(),
+        date: _date,
+      );
+      await widget.transactionCubit.addTransaction(tx);
+    }
 
     if (context.mounted) {
       Navigator.pop(context);
@@ -1017,7 +1059,9 @@ class _AddPaymentDialogState extends State<_AddPaymentDialog> {
                   if (v == null || v.isEmpty) return 'Campo requerido';
                   final amount = double.tryParse(v);
                   if (amount == null || amount <= 0) return 'Monto inválido';
-                  if (amount > pending + 0.01) {
+                  // En préstamos de Ahorros, lo que excede el pendiente es interés.
+                  if (!widget.loan.fundedFromSavings &&
+                      amount > pending + 0.01) {
                     return 'No puede superar el pendiente';
                   }
                   return null;
@@ -1115,27 +1159,28 @@ class _AddPaymentDialogState extends State<_AddPaymentDialog> {
       note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
     );
 
+    // El repositorio actualiza el préstamo y, si sale de Ahorros, reparte el
+    // pago entre capital (vuelve a Ahorros) e interés (ingreso del mes).
     await loanCubit.addPayment(widget.loan.id, payment);
 
-    // Crear transacción vinculada automáticamente
-    final txType = widget.loan.direction == LoanDirection.lent
-        ? TransactionType.income   // me devuelven → ingreso
-        : TransactionType.expense; // pago mi deuda → egreso
-    final txCategory = widget.loan.direction == LoanDirection.lent
-        ? 'inc_devolucion'
-        : 'exp_prestamo';
-
-    final tx = _buildLinkedTransaction(
-      loanId: widget.loan.id,
-      userId: userId,
-      userEmail: userEmail,
-      amount: amount,
-      type: txType,
-      categoryId: txCategory,
-      counterparty: widget.loan.counterparty,
-      date: _date,
-    );
-    await transactionCubit.addTransaction(tx);
+    // Préstamos del saldo general: ingreso/gasto del mes vinculado al préstamo.
+    if (!widget.loan.fundedFromSavings) {
+      final tx = _buildLinkedTransaction(
+        loanId: widget.loan.id,
+        userId: userId,
+        userEmail: userEmail,
+        amount: amount,
+        type: widget.loan.direction == LoanDirection.lent
+            ? TransactionType.income   // me devuelven → ingreso
+            : TransactionType.expense, // pago mi deuda → egreso
+        categoryId: widget.loan.direction == LoanDirection.lent
+            ? 'inc_devolucion'
+            : 'exp_prestamo',
+        counterparty: widget.loan.counterparty,
+        date: _date,
+      );
+      await transactionCubit.addTransaction(tx);
+    }
 
     if (context.mounted) {
       Navigator.pop(context);
@@ -1247,6 +1292,7 @@ class _PaymentItemState extends State<_PaymentItem> {
       payments: updatedPayments,
       createdAt: loan.createdAt,
       createdBy: loan.createdBy,
+      fundedFromSavings: loan.fundedFromSavings,
     );
 
     await loanCubit.updateLoan(updated);

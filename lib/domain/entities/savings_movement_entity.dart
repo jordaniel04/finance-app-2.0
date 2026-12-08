@@ -14,6 +14,9 @@ class SavingsMovementEntity extends Equatable {
   // Presente solo si este depósito nació de un "Dividir ingreso": permite
   // recalcular la transacción vinculada (total - amount) al editar este monto.
   final double? splitTotalAmount;
+  // Préstamo al que pertenece este movimiento (retiro para prestar o depósito
+  // de devolución). Estos movimientos son de solo lectura en Ahorros.
+  final String? loanId;
 
   const SavingsMovementEntity({
     required this.id,
@@ -24,6 +27,7 @@ class SavingsMovementEntity extends Equatable {
     this.linkedTransactionId,
     this.createdBy,
     this.splitTotalAmount,
+    this.loanId,
   });
 
   @override
@@ -36,5 +40,6 @@ class SavingsMovementEntity extends Equatable {
     linkedTransactionId,
     createdBy,
     splitTotalAmount,
+    loanId,
   ];
 }

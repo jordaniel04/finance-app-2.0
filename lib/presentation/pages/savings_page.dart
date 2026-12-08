@@ -17,7 +17,8 @@ import '../blocs/savings_state.dart';
 import '../blocs/transaction_cubit.dart';
 import '../blocs/transaction_state.dart';
 
-const _savingsWithdrawalCategoryId = 'exp_retiro_ahorro';
+const _savingsWithdrawalCategoryId = kSavingsWithdrawalCategoryId;
+final _soles = NumberFormat.currency(locale: 'es_PE', symbol: 'S/.');
 
 class SavingsPage extends StatefulWidget {
   const SavingsPage({super.key});
@@ -34,6 +35,12 @@ class _SavingsPageState extends State<SavingsPage> {
   void initState() {
     super.initState();
     context.read<SavingsCubit>().loadMovements();
+  }
+
+  /// Saldo actual de Ahorros, o 0 si todavía no cargó.
+  double _currentBalance(BuildContext context) {
+    final state = context.read<SavingsCubit>().state;
+    return state is SavingsLoaded ? state.balance : 0;
   }
 
   @override
@@ -160,7 +167,9 @@ class _SavingsPageState extends State<SavingsPage> {
                                 size: 20,
                               ),
                             ),
-                            onTap: () => _showEditDialog(context, m),
+                            onTap: () => m.loanId != null
+                                ? _showLoanLocked(context)
+                                : _showEditDialog(context, m, loaded.balance),
                             title: Text(m.description,
                                 style: TextStyle(color: c.textPrimary)),
                             subtitle: Text(
@@ -184,8 +193,9 @@ class _SavingsPageState extends State<SavingsPage> {
                                 IconButton(
                                   icon: Icon(Icons.delete_outline,
                                       size: 20, color: c.iconMuted),
-                                  onPressed: () =>
-                                      _confirmDeleteMovement(context, m),
+                                  onPressed: () => m.loanId != null
+                                      ? _showLoanLocked(context)
+                                      : _confirmDeleteMovement(context, m),
                                 ),
                               ],
                             ),
@@ -196,6 +206,16 @@ class _SavingsPageState extends State<SavingsPage> {
             ],
           );
         },
+      ),
+    );
+  }
+
+  /// Los movimientos de préstamos se controlan desde Préstamos: aquí son de solo lectura.
+  void _showLoanLocked(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Gestiona este movimiento desde Préstamos.'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
@@ -220,12 +240,11 @@ class _SavingsPageState extends State<SavingsPage> {
           ),
           TextButton(
             onPressed: () {
-              context.read<SavingsCubit>().deleteMovement(m.id);
-              if (m.linkedTransactionId != null) {
-                context
-                    .read<TransactionCubit>()
-                    .deleteTransaction(m.linkedTransactionId!);
-              }
+              // Movimiento y transacción vinculada se borran en un solo lote.
+              context.read<SavingsCubit>().deleteMovementWithLinked(
+                    movementId: m.id,
+                    linkedTransactionId: m.linkedTransactionId,
+                  );
               Navigator.of(ctx).pop();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -243,15 +262,16 @@ class _SavingsPageState extends State<SavingsPage> {
     );
   }
 
-  void _showEditDialog(BuildContext context, SavingsMovementEntity m) {
+  void _showEditDialog(
+      BuildContext context, SavingsMovementEntity m, double balance) {
     showDialog(
       context: context,
       builder: (_) => MultiBlocProvider(
         providers: [
           BlocProvider.value(value: context.read<SavingsCubit>()),
-          BlocProvider.value(value: context.read<TransactionCubit>()),
+          BlocProvider.value(value: context.read<AuthCubit>()),
         ],
-        child: _EditMovementDialog(movement: m),
+        child: _EditMovementDialog(movement: m, balance: balance),
       ),
     );
   }
@@ -286,14 +306,79 @@ class _SavingsPageState extends State<SavingsPage> {
       builder: (_) => MultiBlocProvider(
         providers: [
           BlocProvider.value(value: context.read<SavingsCubit>()),
-          BlocProvider.value(value: context.read<TransactionCubit>()),
           BlocProvider.value(value: context.read<AuthCubit>()),
         ],
-        child: const _WithdrawDialog(),
+        child: _WithdrawDialog(availableBalance: _currentBalance(context)),
       ),
     );
   }
 }
+
+// ─── Helpers de fecha y saldo compartidos por los diálogos ──────────────────
+
+/// Abre el selector de fecha. No permite fechas futuras: un movimiento a
+/// futuro distorsionaría el saldo actual.
+Future<DateTime?> _pickSavingsDate(BuildContext context, DateTime current) {
+  final today = DateTime.now();
+  return showDatePicker(
+    context: context,
+    initialDate: current.isAfter(today) ? today : current,
+    firstDate: DateTime(2000),
+    lastDate: today,
+    locale: const Locale('es', 'PE'),
+  );
+}
+
+/// Cambia el día conservando la hora original, para no alterar el orden de
+/// los movimientos del mismo día.
+DateTime _withPickedDay(DateTime original, DateTime picked) => DateTime(
+      picked.year,
+      picked.month,
+      picked.day,
+      original.hour,
+      original.minute,
+    );
+
+/// Saldo que tendría Ahorros si un movimiento pasa de (oldType, oldAmount)
+/// a (newType, newAmount).
+double _projectedBalance(
+  double current,
+  SavingsMovementType oldType,
+  double oldAmount,
+  SavingsMovementType newType,
+  double newAmount,
+) {
+  double signed(SavingsMovementType type, double amount) =>
+      type == SavingsMovementType.deposit ? amount : -amount;
+  return current - signed(oldType, oldAmount) + signed(newType, newAmount);
+}
+
+class _SavingsDateField extends StatelessWidget {
+  final DateTime date;
+  final ValueChanged<DateTime> onChanged;
+
+  const _SavingsDateField({required this.date, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(4),
+      onTap: () async {
+        final picked = await _pickSavingsDate(context, date);
+        if (picked != null) onChanged(_withPickedDay(date, picked));
+      },
+      child: InputDecorator(
+        decoration: const InputDecoration(
+          labelText: 'Fecha',
+          suffixIcon: Icon(Icons.calendar_today_outlined, size: 18),
+        ),
+        child: Text(DateFormat('d/M/yyyy').format(date)),
+      ),
+    );
+  }
+}
+
+// ─── Depositar ──────────────────────────────────────────────────────────────
 
 class _DepositDialog extends StatefulWidget {
   const _DepositDialog();
@@ -306,6 +391,7 @@ class _DepositDialogState extends State<_DepositDialog> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
+  DateTime _date = DateTime.now();
 
   @override
   void dispose() {
@@ -327,7 +413,7 @@ class _DepositDialogState extends State<_DepositDialog> {
             type: SavingsMovementType.deposit,
             amount: amount,
             description: _descriptionController.text.trim(),
-            date: DateTime.now(),
+            date: _date,
             createdBy: userId,
           ),
         );
@@ -366,6 +452,11 @@ class _DepositDialogState extends State<_DepositDialog> {
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Describe el origen.' : null,
             ),
+            const SizedBox(height: 12),
+            _SavingsDateField(
+              date: _date,
+              onChanged: (d) => setState(() => _date = d),
+            ),
           ],
         ),
       ),
@@ -380,8 +471,12 @@ class _DepositDialogState extends State<_DepositDialog> {
   }
 }
 
+// ─── Retirar ────────────────────────────────────────────────────────────────
+
 class _WithdrawDialog extends StatefulWidget {
-  const _WithdrawDialog();
+  final double availableBalance;
+
+  const _WithdrawDialog({required this.availableBalance});
 
   @override
   State<_WithdrawDialog> createState() => _WithdrawDialogState();
@@ -391,6 +486,7 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
+  DateTime _date = DateTime.now();
 
   @override
   void dispose() {
@@ -409,34 +505,31 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
 
     final movementId = const Uuid().v4();
     final transactionId = const Uuid().v4();
-    final now = DateTime.now();
 
     // El retiro se ve como un gasto normal del mes (visible en Dashboard/Reportes),
     // y se resta del saldo de Ahorros — nunca se registra como ingreso.
-    context.read<TransactionCubit>().addTransaction(
-          TransactionEntity(
-            id: transactionId,
-            amount: amount,
-            description: description,
-            date: now,
-            categoryId: _savingsWithdrawalCategoryId,
-            type: TransactionType.expense,
-            userId: userId ?? '',
-            createdAt: now,
-            createdBy: userId,
-            savingsMovementId: movementId,
-          ),
-        );
-
-    context.read<SavingsCubit>().addMovement(
-          SavingsMovementEntity(
+    // Movimiento y gasto se guardan en un solo lote (todo o nada).
+    context.read<SavingsCubit>().addMovementWithTransaction(
+          movement: SavingsMovementEntity(
             id: movementId,
             type: SavingsMovementType.withdrawal,
             amount: amount,
             description: description,
-            date: now,
+            date: _date,
             linkedTransactionId: transactionId,
             createdBy: userId,
+          ),
+          transaction: TransactionEntity(
+            id: transactionId,
+            amount: amount,
+            description: description,
+            date: _date,
+            categoryId: _savingsWithdrawalCategoryId,
+            type: TransactionType.expense,
+            userId: userId ?? '',
+            createdAt: DateTime.now(),
+            createdBy: userId,
+            savingsMovementId: movementId,
           ),
         );
 
@@ -458,10 +551,16 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d{0,2}')),
               ],
-              decoration: const InputDecoration(labelText: 'Monto (S/.)'),
+              decoration: InputDecoration(
+                labelText: 'Monto (S/.)',
+                helperText: 'Disponible: ${_soles.format(widget.availableBalance)}',
+              ),
               validator: (v) {
                 final value = double.tryParse((v ?? '').replaceAll(',', '.'));
                 if (value == null || value <= 0) return 'Ingresa un monto válido.';
+                if (value > widget.availableBalance) {
+                  return 'Saldo insuficiente en Ahorros.';
+                }
                 return null;
               },
             ),
@@ -475,6 +574,11 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
               validator: (v) => (v == null || v.trim().isEmpty)
                   ? 'Debes indicar el motivo del retiro.'
                   : null,
+            ),
+            const SizedBox(height: 12),
+            _SavingsDateField(
+              date: _date,
+              onChanged: (d) => setState(() => _date = d),
             ),
             const SizedBox(height: 8),
             const Text(
@@ -495,9 +599,13 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
   }
 }
 
+// ─── Editar ─────────────────────────────────────────────────────────────────
+
 class _EditMovementDialog extends StatefulWidget {
   final SavingsMovementEntity movement;
-  const _EditMovementDialog({required this.movement});
+  final double balance;
+
+  const _EditMovementDialog({required this.movement, required this.balance});
 
   @override
   State<_EditMovementDialog> createState() => _EditMovementDialogState();
@@ -507,6 +615,15 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _amountController;
   late final TextEditingController _descriptionController;
+  late DateTime _date;
+  late SavingsMovementType _type;
+
+  /// Los depósitos de "Dividir ingreso" (o con gasto vinculado) no pueden
+  /// convertirse en retiro: su ingreso del mes quedaría desligado.
+  bool get _isLinkedDeposit =>
+      widget.movement.splitTotalAmount != null ||
+      (widget.movement.type == SavingsMovementType.deposit &&
+          widget.movement.linkedTransactionId != null);
 
   @override
   void initState() {
@@ -515,6 +632,8 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
         TextEditingController(text: widget.movement.amount.toString());
     _descriptionController =
         TextEditingController(text: widget.movement.description);
+    _date = widget.movement.date;
+    _type = widget.movement.type;
   }
 
   @override
@@ -540,48 +659,86 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
       return;
     }
 
-    context.read<SavingsCubit>().updateMovement(
-          SavingsMovementEntity(
-            id: m.id,
-            type: m.type,
-            amount: amount,
-            description: description,
-            date: m.date,
-            linkedTransactionId: m.linkedTransactionId,
-            createdBy: m.createdBy,
-            splitTotalAmount: m.splitTotalAmount,
-          ),
-        );
+    final projected = _projectedBalance(
+        widget.balance, m.type, m.amount, _type, amount);
+    if (projected < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Con este monto el saldo quedaría en ${_soles.format(projected)}.'),
+        ),
+      );
+      return;
+    }
 
-    // Si tiene transacción vinculada, se mantiene sincronizada automáticamente:
-    // - Si viene de "Dividir ingreso" (splitTotalAmount != null), el monto del
-    //   mes se recalcula como total - montoAhorros, para que la suma no cambie.
-    // - Si es un retiro simple, el monto del mes es igual al del retiro.
-    if (m.linkedTransactionId != null) {
-      final transactionCubit = context.read<TransactionCubit>();
-      final linked = transactionCubit.allTransactions
-          .where((t) => t.id == m.linkedTransactionId)
-          .firstOrNull;
-      if (linked != null) {
-        final linkedAmount =
-            m.splitTotalAmount != null ? m.splitTotalAmount! - amount : amount;
-        transactionCubit.updateTransaction(
-          TransactionEntity(
-            id: linked.id,
-            amount: linkedAmount,
-            description: description,
-            date: linked.date,
-            categoryId: linked.categoryId,
-            type: linked.type,
-            userId: linked.userId,
-            createdAt: linked.createdAt,
-            createdBy: linked.createdBy,
-            updatedAt: DateTime.now(),
-            updatedBy: linked.createdBy,
-            savingsMovementId: linked.savingsMovementId,
-          ),
-        );
-      }
+    final cubit = context.read<SavingsCubit>();
+    final typeChanged = _type != m.type;
+
+    if (!typeChanged) {
+      // Si tiene transacción vinculada, se sincroniza en el MISMO lote:
+      // - "Dividir ingreso" (splitTotalAmount != null): el monto del mes es
+      //   total - montoAhorros, para que la suma no cambie.
+      // - Retiro simple: el monto del gasto es igual al del retiro.
+      // La fecha y la descripción siempre se copian al gasto/ingreso vinculado.
+      final linkedAmount =
+          m.splitTotalAmount != null ? m.splitTotalAmount! - amount : amount;
+
+      cubit.updateMovementWithLinked(
+        movement: SavingsMovementEntity(
+          id: m.id,
+          type: m.type,
+          amount: amount,
+          description: description,
+          date: _date,
+          linkedTransactionId: m.linkedTransactionId,
+          createdBy: m.createdBy,
+          splitTotalAmount: m.splitTotalAmount,
+        ),
+        linked: m.linkedTransactionId == null
+            ? null
+            : (
+                id: m.linkedTransactionId!,
+                amount: linkedAmount,
+                description: description,
+                date: _date,
+              ),
+      );
+    } else {
+      // Cambio de tipo: quita el gasto vinculado (retiro → depósito) o crea
+      // uno nuevo (depósito → retiro), todo en un solo lote.
+      final authState = context.read<AuthCubit>().state;
+      final userId = authState is Authenticated ? authState.user.id : null;
+      final newTransactionId = _type == SavingsMovementType.withdrawal
+          ? const Uuid().v4()
+          : null;
+
+      cubit.changeMovementType(
+        movement: SavingsMovementEntity(
+          id: m.id,
+          type: _type,
+          amount: amount,
+          description: description,
+          date: _date,
+          linkedTransactionId: newTransactionId,
+          createdBy: m.createdBy,
+        ),
+        removeTransactionId:
+            m.type == SavingsMovementType.withdrawal ? m.linkedTransactionId : null,
+        addTransaction: newTransactionId == null
+            ? null
+            : TransactionEntity(
+                id: newTransactionId,
+                amount: amount,
+                description: description,
+                date: _date,
+                categoryId: _savingsWithdrawalCategoryId,
+                type: TransactionType.expense,
+                userId: userId ?? '',
+                createdAt: DateTime.now(),
+                createdBy: userId,
+                savingsMovementId: m.id,
+              ),
+      );
     }
 
     Navigator.of(context).pop();
@@ -606,6 +763,28 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
               ),
               const SizedBox(height: 12),
             ],
+            if (_isLinkedDeposit)
+              const Text(
+                'Este depósito no se puede convertir en retiro porque '
+                'está vinculado a un ingreso.',
+                style: TextStyle(fontSize: 12),
+              )
+            else
+              SegmentedButton<SavingsMovementType>(
+                segments: const [
+                  ButtonSegment(
+                    value: SavingsMovementType.deposit,
+                    label: Text('Depósito'),
+                  ),
+                  ButtonSegment(
+                    value: SavingsMovementType.withdrawal,
+                    label: Text('Retiro'),
+                  ),
+                ],
+                selected: {_type},
+                onSelectionChanged: (s) => setState(() => _type = s.first),
+              ),
+            const SizedBox(height: 12),
             TextFormField(
               controller: _amountController,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -626,6 +805,11 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Ingresa una descripción.' : null,
             ),
+            const SizedBox(height: 12),
+            _SavingsDateField(
+              date: _date,
+              onChanged: (d) => setState(() => _date = d),
+            ),
           ],
         ),
       ),
@@ -640,6 +824,8 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
   }
 }
 
+// ─── Dividir ingreso ────────────────────────────────────────────────────────
+
 class _SplitIncomeDialog extends StatefulWidget {
   const _SplitIncomeDialog();
 
@@ -653,6 +839,7 @@ class _SplitIncomeDialogState extends State<_SplitIncomeDialog> {
   final _savingsController = TextEditingController();
   final _descriptionController = TextEditingController();
   CategoryEntity? _selectedCategory;
+  DateTime _date = DateTime.now();
 
   @override
   void initState() {
@@ -685,38 +872,34 @@ class _SplitIncomeDialogState extends State<_SplitIncomeDialog> {
     final description = _descriptionController.text.trim();
     final authState = context.read<AuthCubit>().state;
     final userId = authState is Authenticated ? authState.user.id : null;
-    final now = DateTime.now();
 
     final transactionId = const Uuid().v4();
     final movementId = const Uuid().v4();
 
-    // Parte que queda en el flujo mensual (visible en Dashboard/Reportes).
-    context.read<TransactionCubit>().addTransaction(
-          TransactionEntity(
-            id: transactionId,
-            amount: total - savingsAmount,
-            description: description,
-            date: now,
-            categoryId: _selectedCategory!.id,
-            type: TransactionType.income,
-            userId: userId ?? '',
-            createdAt: now,
-            createdBy: userId,
-          ),
-        );
-
-    // Parte que va a Ahorros (invisible en Dashboard/Reportes). Guarda el
-    // total original para poder recalcular el monto del mes si se edita.
-    context.read<SavingsCubit>().addMovement(
-          SavingsMovementEntity(
+    // Ingreso del mes (visible en Dashboard/Reportes) y depósito a Ahorros
+    // (invisible en Dashboard/Reportes) se guardan en un solo lote.
+    // splitTotalAmount guarda el total original para recalcular el mes al editar.
+    context.read<SavingsCubit>().addMovementWithTransaction(
+          movement: SavingsMovementEntity(
             id: movementId,
             type: SavingsMovementType.deposit,
             amount: savingsAmount,
             description: description,
-            date: now,
+            date: _date,
             linkedTransactionId: transactionId,
             createdBy: userId,
             splitTotalAmount: total,
+          ),
+          transaction: TransactionEntity(
+            id: transactionId,
+            amount: total - savingsAmount,
+            description: description,
+            date: _date,
+            categoryId: _selectedCategory!.id,
+            type: TransactionType.income,
+            userId: userId ?? '',
+            createdAt: DateTime.now(),
+            createdBy: userId,
           ),
         );
 
@@ -807,6 +990,11 @@ class _SplitIncomeDialogState extends State<_SplitIncomeDialog> {
                   validator: (v) => (v == null || v.trim().isEmpty)
                       ? 'Ingresa una descripción.'
                       : null,
+                ),
+                const SizedBox(height: 12),
+                _SavingsDateField(
+                  date: _date,
+                  onChanged: (d) => setState(() => _date = d),
                 ),
               ],
             ),
