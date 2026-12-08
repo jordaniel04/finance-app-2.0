@@ -8,7 +8,9 @@ import 'loans_page.dart';
 import 'settings_page.dart';
 
 class MainShell extends StatefulWidget {
-  const MainShell({super.key});
+  final VoidCallback? onSwitchWorkspace;
+
+  const MainShell({super.key, this.onSwitchWorkspace});
 
   @override
   State<MainShell> createState() => _MainShellState();
@@ -17,11 +19,11 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
 
-  final _pages = const [
-    DashboardPage(),
-    ReportsPage(),
-    LoansPage(),
-    SettingsPage(),
+  late final List<Widget> _pages = [
+    DashboardPage(onSwitchWorkspace: widget.onSwitchWorkspace),
+    const ReportsPage(),
+    const LoansPage(),
+    SettingsPage(onSwitchWorkspace: widget.onSwitchWorkspace),
   ];
 
   @override

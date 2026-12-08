@@ -24,4 +24,17 @@ class AuthConstants {
 
     return existsInEnv || existsInHardcoded;
   }
+
+  /// Devuelve `true` solo para el correo de Leidy (`USER_EMAIL_2`),
+  /// quien tiene acceso al selector con su espacio "Leidy Personal".
+  static bool isPersonalSpaceUser(String? email) {
+    if (email == null || email.isEmpty) return false;
+    final normalized = email.trim().toLowerCase();
+    const fallbackPersonalEmail = 'becerrasotoleydivanesa@gmail.com';
+
+    if (_user2.isNotEmpty && _user2.trim().toLowerCase() == normalized) {
+      return true;
+    }
+    return normalized == fallbackPersonalEmail;
+  }
 }

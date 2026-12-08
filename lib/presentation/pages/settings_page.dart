@@ -7,12 +7,15 @@ import '../blocs/category_cubit.dart';
 import '../blocs/savings_cubit.dart';
 import '../blocs/theme_cubit.dart';
 import 'categories_page.dart';
+import 'fixed_budget_page.dart';
 import 'fixed_expenses_page.dart';
 import 'monthly_commitments_page.dart';
 import 'savings_pin_gate.dart';
 
 class SettingsPage extends StatelessWidget {
-  const SettingsPage({super.key});
+  final VoidCallback? onSwitchWorkspace;
+
+  const SettingsPage({super.key, this.onSwitchWorkspace});
 
   @override
   Widget build(BuildContext context) {
@@ -37,6 +40,14 @@ class SettingsPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _ProfileCard(),
+          if (onSwitchWorkspace != null) ...[
+            const SizedBox(height: 16),
+            _SettingsItem(
+              icon: Icons.apps_rounded,
+              label: 'Cambiar de espacio (Leidy Personal)',
+              onTap: onSwitchWorkspace!,
+            ),
+          ],
           const SizedBox(height: 24),
           _SectionLabel('Apariencia'),
           const SizedBox(height: 8),
@@ -83,6 +94,15 @@ class SettingsPage extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const MonthlyCommitmentsPage()),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _SettingsItem(
+            icon: Icons.pie_chart_outline_rounded,
+            label: 'Análisis de fijos',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const FixedBudgetPage()),
             ),
           ),
           const SizedBox(height: 24),

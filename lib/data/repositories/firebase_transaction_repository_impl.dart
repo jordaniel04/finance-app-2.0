@@ -318,6 +318,13 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
         type: TransactionType.expense,
       ),
       CategoryModel(
+        id: 'exp_alquiler_consultorio',
+        name: 'Alquiler Consultorio',
+        iconName: 'work',
+        colorValue: 0xFF26A69A,
+        type: TransactionType.expense,
+      ),
+      CategoryModel(
         id: 'exp_prestamo',
         name: 'Préstamo',
         iconName: 'payments',

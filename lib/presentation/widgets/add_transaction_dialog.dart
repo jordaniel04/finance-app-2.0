@@ -17,7 +17,15 @@ import '../blocs/auth_state.dart';
 
 class AddTransactionDialog extends StatefulWidget {
   final TransactionEntity? transaction;
-  const AddTransactionDialog({super.key, this.transaction});
+  final Set<String>? allowedCategoryIds;
+  final bool allowMoveToSavings;
+
+  const AddTransactionDialog({
+    super.key,
+    this.transaction,
+    this.allowedCategoryIds,
+    this.allowMoveToSavings = true,
+  });
 
   @override
   State<AddTransactionDialog> createState() => _AddTransactionDialogState();
@@ -49,6 +57,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   // Solo se puede mover a Ahorros un ingreso normal ya guardado (no uno
   // generado automáticamente por préstamos/ahorros, ni uno nuevo sin guardar).
   bool get _canMoveToSavings =>
+      widget.allowMoveToSavings &&
       _isEditing &&
       !_isReadOnly &&
       widget.transaction!.type == TransactionType.income;
@@ -129,8 +138,12 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       builder: (context, state) {
         List<CategoryEntity> categories = [];
         if (state is TransactionLoaded) {
-          categories =
-              state.categories.where((cat) => cat.type == _selectedType).toList();
+          categories = state.categories.where((cat) {
+            if (cat.type != _selectedType) return false;
+            final allowed = widget.allowedCategoryIds;
+            if (allowed != null && !allowed.contains(cat.id)) return false;
+            return true;
+          }).toList();
           if (_isEditing && _selectedCategory == null) {
             try {
               _selectedCategory = categories

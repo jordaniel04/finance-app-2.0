@@ -74,7 +74,9 @@ class _Bar extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Material(
-        color: c.surface,
+        color: overdue.isNotEmpty
+            ? AppColors.danger.withValues(alpha: 0.12)
+            : c.primaryMuted,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -86,7 +88,11 @@ class _Bar extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: c.surfaceBorder),
+              border: Border.all(
+                color: overdue.isNotEmpty
+                    ? AppColors.danger
+                    : c.primary.withValues(alpha: 0.5),
+              ),
             ),
             child: Row(
               children: [

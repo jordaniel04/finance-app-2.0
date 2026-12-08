@@ -311,7 +311,13 @@ descripciones de transacciones ni nombres de personas.
 
 ## 9. Orden de trabajo
 
-**Paso 1: gastos fijos** (implementado; falta carga inicial de la lista y prueba en la app)
+**Paso 1: gastos fijos** (implementado; falta prueba visual en la app)
+- Análisis de fijos frente al ingreso (sección 2.4): ingreso base = promedio de los últimos 3 meses
+  con ingreso de trabajo (sin devoluciones ni préstamos), % total y por rubro contra los rangos,
+  y aviso de ingreso variable si el mayor y el menor difieren más de 30 %. Lógica en
+  `lib/domain/services/fixed_budget_analysis.dart`; se muestra en Configuración → "Análisis de fijos"
+  (pantalla `fixed_budget_page.dart`), no en "Compromisos del mes".
+  Los rangos están en código (no editables todavía).
 - Modelo `fixed_expenses`, carga inicial manual y CRUD en Configuración.
 - Montos variables: el monto es referencia; la referencia efectiva es el promedio de los últimos 3 pagos.
 - Campos `fixedExpenseId` y `period` en transacciones.

@@ -7,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart' show GoogleFonts;
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'core/utils/app_theme.dart';
+import 'core/utils/auth_constants.dart';
 import 'data/repositories/firebase_auth_repository_impl.dart';
 import 'data/repositories/firebase_fixed_expense_repository_impl.dart';
 import 'data/repositories/firebase_loan_repository_impl.dart';
@@ -23,6 +24,7 @@ import 'presentation/blocs/theme_cubit.dart';
 import 'presentation/blocs/transaction_cubit.dart';
 import 'presentation/pages/login_page.dart';
 import 'presentation/pages/main_shell.dart';
+import 'presentation/pages/workspace_selector_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -150,6 +152,9 @@ class AuthWrapper extends StatelessWidget {
       },
       builder: (context, state) {
         if (state is Authenticated) {
+          if (AuthConstants.isPersonalSpaceUser(state.user.email)) {
+            return const WorkspaceHost();
+          }
           return const MainShell();
         }
         if (state is AuthLoading || state is AuthInitial) {

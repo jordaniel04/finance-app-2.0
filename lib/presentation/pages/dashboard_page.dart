@@ -16,7 +16,9 @@ import '../widgets/add_transaction_dialog.dart';
 import '../widgets/upcoming_fixed_expenses_card.dart';
 
 class DashboardPage extends StatelessWidget {
-  const DashboardPage({super.key});
+  final VoidCallback? onSwitchWorkspace;
+
+  const DashboardPage({super.key, this.onSwitchWorkspace});
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +37,15 @@ class DashboardPage extends StatelessWidget {
             fontSize: 20,
           ),
         ),
-        actions: [_MonthPickerButton()],
+        actions: [
+          if (onSwitchWorkspace != null)
+            IconButton(
+              tooltip: 'Cambiar de espacio',
+              icon: Icon(Icons.apps_rounded, color: c.textSecondary),
+              onPressed: onSwitchWorkspace,
+            ),
+          _MonthPickerButton(),
+        ],
       ),
       body: BlocBuilder<TransactionCubit, TransactionState>(
         builder: (context, state) {
