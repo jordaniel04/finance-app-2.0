@@ -96,4 +96,99 @@ void main() {
       expect(s.savingsSpending, 150);
     });
   });
+
+  group('tarjetas de crédito y Ahorros categorizados', () {
+    test('compra con tarjeta no resta del banco en el mes de compra, pero el pago del cierre sí', () {
+      final ingreso = tx(
+        date: DateTime(2026, 12, 1),
+        amount: 4000,
+        type: TransactionType.income,
+        category: 'inc_sueldo',
+      );
+      final compraMueble = TransactionEntity(
+        id: 'tx_mueble',
+        amount: 1200,
+        description: 'Mueble consultorio',
+        date: DateTime(2026, 12, 10),
+        categoryId: 'exp_utiles_terapias',
+        type: TransactionType.expense,
+        userId: 'u1',
+        creditCardId: 'cmr',
+        cardPurchaseId: 'p_mueble',
+        installmentsCount: 6,
+      );
+      final pagoCierre = TransactionEntity(
+        id: 'tx_pago_cmr',
+        amount: 200,
+        description: 'Pago CMR (2027-01)',
+        date: DateTime(2027, 1, 5),
+        categoryId: kCardSettlementCategoryId,
+        type: TransactionType.expense,
+        userId: 'u1',
+        creditCardId: 'cmr',
+        cardSettlementPeriod: '2027-01',
+      );
+
+      final dec = summarizeMonth(
+        transactions: [ingreso, compraMueble, pagoCierre],
+        month: 12,
+        year: 2026,
+        now: DateTime(2026, 12, 15),
+      );
+      expect(dec.expenses, 0);
+      expect(dec.creditCardSpending, 1200);
+      expect(dec.totalBalance, 4000);
+      expect(compraMueble.countsInCategoryReports, isTrue);
+
+      final jan = summarizeMonth(
+        transactions: [ingreso, compraMueble, pagoCierre],
+        month: 1,
+        year: 2027,
+        now: DateTime(2027, 1, 10),
+      );
+      expect(jan.previousBalance, 4000);
+      expect(jan.expenses, 200);
+      expect(jan.totalBalance, 3800);
+      expect(pagoCierre.countsInCategoryReports, isFalse);
+    });
+
+    test('retiro de Ahorros con categoría Terapias no resta del banco del hogar, pero sí genera déficit en Leidy Personal', () {
+      final ingresoTerapias = tx(
+        date: DateTime(2026, 12, 5),
+        amount: 800,
+        type: TransactionType.income,
+        category: 'inc_terapias',
+      );
+      final muebleDesdeAhorros = TransactionEntity(
+        id: 'tx_carpintero',
+        amount: 1000,
+        description: 'Carpintero consultorio',
+        date: DateTime(2026, 12, 8),
+        categoryId: 'exp_utiles_terapias',
+        type: TransactionType.expense,
+        userId: 'u1',
+        savingsMovementId: 'mov_1',
+      );
+
+      final hogar = summarizeMonth(
+        transactions: [ingresoTerapias, muebleDesdeAhorros],
+        month: 12,
+        year: 2026,
+        now: now,
+      );
+      expect(hogar.expenses, 0);
+      expect(hogar.savingsSpending, 1000);
+      expect(hogar.totalBalance, 800);
+
+      final leidyPersonal = summarizeMonth(
+        transactions: [ingresoTerapias, muebleDesdeAhorros],
+        month: 12,
+        year: 2026,
+        now: now,
+        includeAllFundingSources: true,
+      );
+      expect(leidyPersonal.expenses, 1000);
+      expect(leidyPersonal.totalBalance, -200);
+    });
+  });
 }

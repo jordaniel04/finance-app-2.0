@@ -55,6 +55,10 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
       savingsMovementId: transaction.savingsMovementId,
       fixedExpenseId: transaction.fixedExpenseId,
       period: transaction.period,
+      creditCardId: transaction.creditCardId,
+      cardPurchaseId: transaction.cardPurchaseId,
+      installmentsCount: transaction.installmentsCount,
+      cardSettlementPeriod: transaction.cardSettlementPeriod,
     );
 
     await _firestore
@@ -78,8 +82,13 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
       updatedAt: transaction.updatedAt,
       updatedBy: transaction.updatedBy,
       loanId: transaction.loanId,
+      savingsMovementId: transaction.savingsMovementId,
       fixedExpenseId: transaction.fixedExpenseId,
       period: transaction.period,
+      creditCardId: transaction.creditCardId,
+      cardPurchaseId: transaction.cardPurchaseId,
+      installmentsCount: transaction.installmentsCount,
+      cardSettlementPeriod: transaction.cardSettlementPeriod,
     );
 
     await _firestore
@@ -399,6 +408,13 @@ class FirebaseTransactionRepositoryImpl implements TransactionRepository {
         name: 'Retiro de Ahorros',
         iconName: 'savings',
         colorValue: 0xFF00897B,
+        type: TransactionType.expense,
+      ),
+      CategoryModel(
+        id: 'exp_desgravamen',
+        name: 'Desgravamen / Cargos',
+        iconName: 'account_balance',
+        colorValue: 0xFF546E7A,
         type: TransactionType.expense,
       ),
     ];

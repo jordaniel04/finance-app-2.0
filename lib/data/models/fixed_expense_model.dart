@@ -11,6 +11,7 @@ class FixedExpenseModel extends FixedExpenseEntity {
     required super.startMonth,
     super.endMonth,
     super.active,
+    super.defaultCardId,
     super.createdBy,
     super.createdAt,
   });
@@ -26,6 +27,7 @@ class FixedExpenseModel extends FixedExpenseEntity {
       startMonth: map['startMonth'] ?? '',
       endMonth: map['endMonth'] as String?,
       active: map['active'] ?? true,
+      defaultCardId: map['defaultCardId'] as String?,
       createdBy: map['createdBy'] ?? '',
       createdAt: createdAt is Timestamp ? createdAt.toDate() : null,
     );
@@ -41,6 +43,7 @@ class FixedExpenseModel extends FixedExpenseEntity {
       'active': active,
       'createdBy': createdBy,
       if (endMonth != null) 'endMonth': endMonth,
+      if (defaultCardId != null) 'defaultCardId': defaultCardId,
       if (createdAt != null) 'createdAt': Timestamp.fromDate(createdAt!),
     };
   }

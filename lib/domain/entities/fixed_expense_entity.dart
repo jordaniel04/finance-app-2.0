@@ -25,6 +25,10 @@ class FixedExpenseEntity extends Equatable {
   /// Inactivo = no aparece en "Compromisos del mes", pero conserva su historial.
   final bool active;
 
+  /// Tarjeta de crédito habitual con la que se paga (ej. débito automático CMR).
+  /// Null = se paga desde el saldo del mes (banco/efectivo).
+  final String? defaultCardId;
+
   final String createdBy;
   final DateTime? createdAt;
 
@@ -37,6 +41,7 @@ class FixedExpenseEntity extends Equatable {
     required this.startMonth,
     this.endMonth,
     this.active = true,
+    this.defaultCardId,
     this.createdBy = '',
     this.createdAt,
   });
@@ -51,6 +56,7 @@ class FixedExpenseEntity extends Equatable {
     startMonth,
     endMonth,
     active,
+    defaultCardId,
     createdBy,
     createdAt,
   ];

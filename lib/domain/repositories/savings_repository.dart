@@ -8,6 +8,7 @@ typedef LinkedTransactionUpdate = ({
   double amount,
   String description,
   DateTime date,
+  String? categoryId,
 });
 
 abstract class SavingsRepository {

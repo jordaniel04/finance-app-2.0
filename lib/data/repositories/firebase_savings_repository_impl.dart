@@ -119,6 +119,7 @@ class FirebaseSavingsRepositoryImpl implements SavingsRepository {
           'amount': linked.amount,
           'description': linked.description,
           'date': Timestamp.fromDate(linked.date),
+          if (linked.categoryId != null) 'categoryId': linked.categoryId,
           'updatedAt': Timestamp.now(),
         },
       );

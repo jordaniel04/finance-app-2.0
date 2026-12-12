@@ -230,6 +230,7 @@ class _MensualTab extends StatelessWidget {
       month: month,
       year: year,
       now: DateTime.now(),
+      includeAllFundingSources: true,
     );
     final monthTxs = summary.monthTransactions;
     final netMonth = summary.incomes - summary.expenses;

@@ -24,6 +24,8 @@ class TransactionLoaded extends TransactionState {
   final double todayExpenses;
   /// Total de gastos que salieron de Ahorros en el mes (no suma a [totalExpenses]).
   final double savingsSpending;
+  /// Total de compras realizadas con tarjeta de crédito en el mes (no suma a [totalExpenses]).
+  final double creditCardSpending;
   final int selectedMonth;
   final int selectedYear;
 
@@ -37,6 +39,7 @@ class TransactionLoaded extends TransactionState {
     required this.todayIncomes,
     required this.todayExpenses,
     this.savingsSpending = 0,
+    this.creditCardSpending = 0,
     required this.selectedMonth,
     required this.selectedYear,
   });
@@ -52,6 +55,7 @@ class TransactionLoaded extends TransactionState {
     todayIncomes,
     todayExpenses,
     savingsSpending,
+    creditCardSpending,
     selectedMonth,
     selectedYear,
   ];

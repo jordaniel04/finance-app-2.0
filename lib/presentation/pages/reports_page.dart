@@ -302,6 +302,7 @@ class _MensualTab extends StatelessWidget {
         if (savings.isNotEmpty) ...[
           _SavingsSpendingSection(
             transactions: savings,
+            categories: categories,
             expensesTotal: expenses.values.fold(0.0, (s, v) => s + v),
           ),
           const SizedBox(height: 24),
@@ -329,12 +330,22 @@ class _MensualTab extends StatelessWidget {
 // Gastos desde Ahorros del mes. No cuentan en Egresos ni en el saldo general.
 class _SavingsSpendingSection extends StatelessWidget {
   final List<TransactionEntity> transactions;
+  final List<CategoryEntity> categories;
   final double expensesTotal;
 
   const _SavingsSpendingSection({
     required this.transactions,
+    required this.categories,
     required this.expensesTotal,
   });
+
+  String? _categoryName(String categoryId) {
+    if (categoryId == kSavingsWithdrawalCategoryId) return null;
+    for (final cat in categories) {
+      if (cat.id == categoryId) return cat.name;
+    }
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -374,10 +385,20 @@ class _SavingsSpendingSection extends StatelessWidget {
                         ),
                       ),
                       Expanded(
-                        child: Text(
-                          t.description.isEmpty ? 'Sin descripción' : t.description,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.textPrimary, fontSize: 13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t.description.isEmpty ? 'Sin descripción' : t.description,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: c.textPrimary, fontSize: 13),
+                            ),
+                            if (_categoryName(t.categoryId) != null)
+                              Text(
+                                _categoryName(t.categoryId)!,
+                                style: TextStyle(color: c.primary, fontSize: 11),
+                              ),
+                          ],
                         ),
                       ),
                       Text(

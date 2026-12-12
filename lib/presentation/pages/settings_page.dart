@@ -7,6 +7,7 @@ import '../blocs/category_cubit.dart';
 import '../blocs/savings_cubit.dart';
 import '../blocs/theme_cubit.dart';
 import 'categories_page.dart';
+import 'credit_cards_page.dart';
 import 'fixed_budget_page.dart';
 import 'fixed_expenses_page.dart';
 import 'monthly_commitments_page.dart';
@@ -103,6 +104,17 @@ class SettingsPage extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const FixedBudgetPage()),
+            ),
+          ),
+          const SizedBox(height: 24),
+          _SectionLabel('Tarjetas de crédito'),
+          const SizedBox(height: 8),
+          _SettingsItem(
+            icon: Icons.credit_card_rounded,
+            label: 'Tarjetas y estados de cuenta',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const CreditCardsPage()),
             ),
           ),
           const SizedBox(height: 24),

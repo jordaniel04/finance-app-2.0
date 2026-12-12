@@ -5,10 +5,14 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../core/utils/app_theme.dart';
 import '../../core/utils/icon_map.dart';
+import '../../domain/entities/credit_card_entity.dart';
+import '../../domain/entities/credit_card_purchase_entity.dart';
 import '../../domain/entities/savings_movement_entity.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/entities/transaction_type.dart';
 import '../../domain/entities/category_entity.dart';
+import '../blocs/credit_card_cubit.dart';
+import '../blocs/credit_card_state.dart';
 import '../blocs/savings_cubit.dart';
 import '../blocs/transaction_cubit.dart';
 import '../blocs/transaction_state.dart';
@@ -39,6 +43,15 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   CategoryEntity? _selectedCategory;
   late DateTime _selectedDate;
 
+  // Campos de pago con tarjeta de crédito (solo al crear un gasto nuevo)
+  bool _payWithCard = false;
+  String? _selectedCardId;
+  int _installmentsCount = 1;
+  final TextEditingController _installmentAmountController =
+      TextEditingController();
+  bool _installmentAmountEdited = false;
+  String? _firstBillingMonth;
+
   bool get _isEditing => widget.transaction != null;
   static const _loanCategoryIds = {
     'exp_prestamo',
@@ -51,6 +64,8 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       _isEditing &&
       (widget.transaction!.loanId != null ||
           widget.transaction!.savingsMovementId != null ||
+          widget.transaction!.cardPurchaseId != null ||
+          widget.transaction!.cardSettlementPeriod != null ||
           _loanCategoryIds.contains(widget.transaction!.categoryId) ||
           _savingsCategoryIds.contains(widget.transaction!.categoryId));
 
@@ -84,7 +99,29 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   void dispose() {
     _amountController.dispose();
     _descriptionController.dispose();
+    _installmentAmountController.dispose();
     super.dispose();
+  }
+
+  void _syncInstallmentAmount() {
+    if (_installmentAmountEdited) return;
+    final total = double.tryParse(_amountController.text.replaceAll(',', '.'));
+    if (total != null && total > 0) {
+      final each = total / _installmentsCount;
+      _installmentAmountController.text = each.toStringAsFixed(2);
+    } else {
+      _installmentAmountController.text = '';
+    }
+  }
+
+  void _syncBillingMonth(List<CreditCardEntity> cards) {
+    if (cards.isEmpty) return;
+    final card = cards.firstWhere(
+      (c) => c.id == _selectedCardId,
+      orElse: () => cards.first,
+    );
+    _selectedCardId = card.id;
+    _firstBillingMonth = card.suggestFirstBillingMonth(_selectedDate);
   }
 
   Future<void> _selectDate() async {
@@ -106,7 +143,13 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
       ),
     );
     if (picked != null && picked != _selectedDate) {
-      setState(() => _selectedDate = picked);
+      setState(() {
+        _selectedDate = picked;
+        if (_payWithCard) {
+          final cards = context.read<CreditCardCubit>().activeCards;
+          _syncBillingMonth(cards);
+        }
+      });
     }
   }
 
@@ -299,6 +342,11 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                         FilteringTextInputFormatter.allow(
                             RegExp(r'^\d*\.?\d*')),
                       ],
+                      onChanged: (_) {
+                        if (_payWithCard && !_installmentAmountEdited) {
+                          setState(_syncInstallmentAmount);
+                        }
+                      },
                       style: TextStyle(color: c.textPrimary, fontSize: 16),
                       decoration: _inputDecoration('Monto', c),
                       validator: _isReadOnly
@@ -346,6 +394,8 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                         ),
                       ),
                     ),
+                    if (!_isEditing && _selectedType == TransactionType.expense)
+                      _buildCreditCardSection(c),
                     const SizedBox(height: 24),
 
                     // Botones
@@ -430,14 +480,207 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
     );
   }
 
+  Widget _buildCreditCardSection(AppColors c) {
+    return BlocBuilder<CreditCardCubit, CreditCardState>(
+      builder: (context, ccState) {
+        final cards = ccState is CreditCardLoaded
+            ? ccState.activeCards
+            : context.read<CreditCardCubit>().activeCards;
+        if (cards.isEmpty) return const SizedBox.shrink();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 16),
+            Text('Medio de pago',
+                style: TextStyle(color: c.textSecondary, fontSize: 13)),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Saldo del mes')),
+                ButtonSegment(value: true, label: Text('Tarjeta')),
+              ],
+              selected: {_payWithCard},
+              onSelectionChanged: (sel) {
+                setState(() {
+                  _payWithCard = sel.first;
+                  if (_payWithCard) {
+                    _installmentAmountEdited = false;
+                    _syncBillingMonth(cards);
+                    _syncInstallmentAmount();
+                  }
+                });
+              },
+            ),
+            if (_payWithCard) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: cards.any((x) => x.id == _selectedCardId)
+                    ? _selectedCardId
+                    : cards.first.id,
+                dropdownColor: c.surfaceVariant,
+                decoration: _inputDecoration('Tarjeta', c),
+                style: TextStyle(color: c.textPrimary),
+                items: cards
+                    .map((card) => DropdownMenuItem(
+                          value: card.id,
+                          child: Text(card.name,
+                              style: TextStyle(color: c.textPrimary)),
+                        ))
+                    .toList(),
+                onChanged: (v) {
+                  setState(() {
+                    _selectedCardId = v;
+                    _syncBillingMonth(cards);
+                  });
+                },
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<int>(
+                      initialValue: _installmentsCount,
+                      dropdownColor: c.surfaceVariant,
+                      decoration: _inputDecoration('Cuotas', c),
+                      style: TextStyle(color: c.textPrimary),
+                      items: const [1, 2, 3, 4, 6, 9, 12, 18, 24]
+                          .map((n) => DropdownMenuItem(
+                                value: n,
+                                child: Text(n == 1 ? '1 cuota' : '$n cuotas',
+                                    style: TextStyle(color: c.textPrimary)),
+                              ))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v == null) return;
+                        setState(() {
+                          _installmentsCount = v;
+                          _installmentAmountEdited = false;
+                          _syncInstallmentAmount();
+                        });
+                      },
+                    ),
+                  ),
+                  if (_installmentsCount > 1) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _installmentAmountController,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                              RegExp(r'^\d*\.?\d{0,2}')),
+                        ],
+                        onChanged: (_) => _installmentAmountEdited = true,
+                        style: TextStyle(color: c.textPrimary, fontSize: 15),
+                        decoration: _inputDecoration('Monto cuota', c),
+                        validator: (v) {
+                          if (!_payWithCard) return null;
+                          final n = double.tryParse((v ?? '').replaceAll(',', '.'));
+                          return (n == null || n <= 0) ? 'Inválido' : null;
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (_firstBillingMonth != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Text(
+                      _installmentsCount == 1
+                          ? 'Se paga en cierre:'
+                          : '1ra cuota en cierre:',
+                      style: TextStyle(color: c.textSecondary, fontSize: 12),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.chevron_left, color: c.textPrimary, size: 18),
+                      onPressed: () => setState(() =>
+                          _firstBillingMonth = shiftPeriod(_firstBillingMonth!, -1)),
+                    ),
+                    Text(
+                      _firstBillingMonth!,
+                      style: TextStyle(
+                        color: c.primary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.chevron_right, color: c.textPrimary, size: 18),
+                      onPressed: () => setState(() =>
+                          _firstBillingMonth = shiftPeriod(_firstBillingMonth!, 1)),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ],
+        );
+      },
+    );
+  }
+
   void _submitForm() {
     if (!_formKey.currentState!.validate()) return;
     final authState = context.read<AuthCubit>().state;
     if (authState is! Authenticated) return;
 
+    final amount = double.parse(_amountController.text.replaceAll(',', '.'));
+    final c = AppColors.of(context);
+
+    if (!_isEditing &&
+        _selectedType == TransactionType.expense &&
+        _payWithCard &&
+        _selectedCardId != null &&
+        _firstBillingMonth != null) {
+      final instAmount = _installmentsCount == 1
+          ? amount
+          : (double.tryParse(
+                  _installmentAmountController.text.replaceAll(',', '.')) ??
+              (amount / _installmentsCount));
+
+      final purchase = CreditCardPurchaseEntity(
+        id: const Uuid().v4(),
+        cardId: _selectedCardId!,
+        description: _descriptionController.text.trim(),
+        categoryId: _selectedCategory!.id,
+        totalAmount: amount,
+        installmentAmount: instAmount,
+        installmentsCount: _installmentsCount,
+        firstBillingMonth: _firstBillingMonth!,
+        purchaseDate: _selectedDate,
+        userId: authState.user.id,
+        createdBy: authState.user.displayName ?? authState.user.email,
+        createdAt: DateTime.now(),
+      );
+
+      context.read<CreditCardCubit>().addPurchase(purchase);
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _installmentsCount == 1
+                ? 'Compra registrada en tarjeta'
+                : 'Compra en $_installmentsCount cuotas registrada en tarjeta',
+            style: TextStyle(color: c.textPrimary),
+          ),
+          backgroundColor: c.surface,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+      return;
+    }
+
     final transaction = TransactionEntity(
       id: _isEditing ? widget.transaction!.id : const Uuid().v4(),
-      amount: double.parse(_amountController.text),
+      amount: amount,
       description: _descriptionController.text,
       date: _selectedDate,
       categoryId: _selectedCategory!.id,
@@ -457,7 +700,6 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
 
     Navigator.pop(context);
 
-    final c = AppColors.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

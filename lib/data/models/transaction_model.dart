@@ -19,6 +19,10 @@ class TransactionModel extends TransactionEntity {
     super.savingsMovementId,
     super.fixedExpenseId,
     super.period,
+    super.creditCardId,
+    super.cardPurchaseId,
+    super.installmentsCount,
+    super.cardSettlementPeriod,
   });
 
   factory TransactionModel.fromMap(Map<String, dynamic> map, String id) {
@@ -65,6 +69,10 @@ class TransactionModel extends TransactionEntity {
       savingsMovementId: map['savingsMovementId'] as String?,
       fixedExpenseId: map['fixedExpenseId'] as String?,
       period: map['period'] as String?,
+      creditCardId: map['creditCardId'] as String?,
+      cardPurchaseId: map['cardPurchaseId'] as String?,
+      installmentsCount: (map['installmentsCount'] as num?)?.toInt(),
+      cardSettlementPeriod: map['cardSettlementPeriod'] as String?,
     );
   }
 
@@ -84,6 +92,11 @@ class TransactionModel extends TransactionEntity {
       if (savingsMovementId != null) 'savingsMovementId': savingsMovementId,
       if (fixedExpenseId != null) 'fixedExpenseId': fixedExpenseId,
       if (period != null) 'period': period,
+      if (creditCardId != null) 'creditCardId': creditCardId,
+      if (cardPurchaseId != null) 'cardPurchaseId': cardPurchaseId,
+      if (installmentsCount != null) 'installmentsCount': installmentsCount,
+      if (cardSettlementPeriod != null)
+        'cardSettlementPeriod': cardSettlementPeriod,
     };
   }
 }

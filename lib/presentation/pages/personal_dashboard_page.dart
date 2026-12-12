@@ -133,6 +133,7 @@ class _PersonalDashboardPageState extends State<PersonalDashboardPage> {
             month: state.selectedMonth,
             year: state.selectedYear,
             now: DateTime.now(),
+            includeAllFundingSources: true,
           );
 
           final monthTransactions = [...summary.monthTransactions]
@@ -644,14 +645,60 @@ class _PersonalTransactionRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    categoryName,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: c.textPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          categoryName,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: c.textPrimary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                      if (transaction.isFundedFromSavings) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.primaryMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            'Ahorros',
+                            style: TextStyle(
+                              color: c.primary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (transaction.isCreditCardPurchase) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.primaryMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            (transaction.installmentsCount ?? 1) > 1
+                                ? 'Tarjeta · ${transaction.installmentsCount} cuotas'
+                                : 'Tarjeta',
+                            style: TextStyle(
+                              color: c.primary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   if (transaction.description.isNotEmpty)
                     Text(

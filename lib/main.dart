@@ -9,6 +9,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'core/utils/app_theme.dart';
 import 'core/utils/auth_constants.dart';
 import 'data/repositories/firebase_auth_repository_impl.dart';
+import 'data/repositories/firebase_credit_card_repository_impl.dart';
 import 'data/repositories/firebase_fixed_expense_repository_impl.dart';
 import 'data/repositories/firebase_loan_repository_impl.dart';
 import 'data/repositories/firebase_savings_repository_impl.dart';
@@ -17,6 +18,7 @@ import 'firebase_options.dart';
 import 'presentation/blocs/auth_cubit.dart';
 import 'presentation/blocs/auth_state.dart';
 import 'presentation/blocs/category_cubit.dart';
+import 'presentation/blocs/credit_card_cubit.dart';
 import 'presentation/blocs/fixed_expense_cubit.dart';
 import 'presentation/blocs/loan_cubit.dart';
 import 'presentation/blocs/savings_cubit.dart';
@@ -68,6 +70,7 @@ class MyApp extends StatelessWidget {
         RepositoryProvider(create: (_) => FirebaseLoanRepositoryImpl()),
         RepositoryProvider(create: (_) => FirebaseSavingsRepositoryImpl()),
         RepositoryProvider(create: (_) => FirebaseFixedExpenseRepositoryImpl()),
+        RepositoryProvider(create: (_) => FirebaseCreditCardRepositoryImpl()),
       ],
       child: MultiBlocProvider(
         providers: [
@@ -97,6 +100,11 @@ class MyApp extends StatelessWidget {
           BlocProvider<FixedExpenseCubit>(
             create: (context) => FixedExpenseCubit(
               context.read<FirebaseFixedExpenseRepositoryImpl>(),
+            ),
+          ),
+          BlocProvider<CreditCardCubit>(
+            create: (context) => CreditCardCubit(
+              context.read<FirebaseCreditCardRepositoryImpl>(),
             ),
           ),
         ],
@@ -140,6 +148,7 @@ class AuthWrapper extends StatelessWidget {
           final categoryCubit = context.read<CategoryCubit>();
           final loanCubit = context.read<LoanCubit>();
           final fixedExpenseCubit = context.read<FixedExpenseCubit>();
+          final creditCardCubit = context.read<CreditCardCubit>();
           final userId = state.user.id;
           repo.seedDefaultCategoriesIfEmpty().then((_) {
             transactionCubit.loadTransactions(userId);
@@ -147,6 +156,7 @@ class AuthWrapper extends StatelessWidget {
             categoryCubit.loadCategories();
             loanCubit.loadLoans(userId);
             fixedExpenseCubit.loadFixedExpenses();
+            creditCardCubit.load();
           });
         }
       },

@@ -83,6 +83,7 @@ class TransactionCubit extends Cubit<TransactionState> {
         todayIncomes: summary.todayIncomes,
         todayExpenses: summary.todayExpenses,
         savingsSpending: summary.savingsSpending,
+        creditCardSpending: summary.creditCardSpending,
         selectedMonth: filterMonth,
         selectedYear: filterYear,
       ),
@@ -126,10 +127,16 @@ class TransactionCubit extends Cubit<TransactionState> {
   // ─── Datos para Reportes (calculados desde memoria, sin Firestore) ──────────
 
   /// Gastos agrupados por categoría para el mes/año seleccionado.
+  /// Excluye gastos desde Ahorros (se muestran aparte) y pagos de estado de cuenta
+  /// de tarjeta (para no duplicar las compras ya categorizadas).
   Map<String, double> getExpensesByCategory(int month, int year) {
     final result = <String, double>{};
     for (final tx in _yearCache.values.expand((l) => l)) {
-      if (tx.type != TransactionType.expense || tx.isFundedFromSavings) continue;
+      if (tx.type != TransactionType.expense ||
+          tx.isFundedFromSavings ||
+          !tx.countsInCategoryReports) {
+        continue;
+      }
       if (tx.date.month != month || tx.date.year != year) continue;
       result[tx.categoryId] = (result[tx.categoryId] ?? 0) + tx.amount;
     }
@@ -152,7 +159,9 @@ class TransactionCubit extends Cubit<TransactionState> {
   Map<String, List<double>> getAnnualByCategory(int year, TransactionType type) {
     final result = <String, List<double>>{};
     for (final tx in _yearCache.values.expand((l) => l)) {
-      if (tx.type != type || tx.isFundedFromSavings) continue;
+      if (tx.type != type || tx.isFundedFromSavings || !tx.countsInCategoryReports) {
+        continue;
+      }
       if (tx.date.year != year) continue;
       result.putIfAbsent(tx.categoryId, () => List.filled(12, 0.0));
       result[tx.categoryId]![tx.date.month - 1] += tx.amount;
@@ -190,7 +199,7 @@ class TransactionCubit extends Cubit<TransactionState> {
       double inc = 0, exp = 0;
       for (final tx in _yearCache.values.expand((l) => l)) {
         if (tx.date.month != date.month || tx.date.year != date.year) continue;
-        if (tx.isFundedFromSavings) continue;
+        if (tx.isFundedFromSavings || !tx.countsInCategoryReports) continue;
         if (tx.type == TransactionType.income) {
           inc += tx.amount;
         } else {
@@ -209,6 +218,7 @@ class TransactionCubit extends Cubit<TransactionState> {
           (tx) =>
               tx.type == TransactionType.expense &&
               !tx.isFundedFromSavings &&
+              tx.countsInCategoryReports &&
               tx.date.month == month &&
               tx.date.year == year,
         )

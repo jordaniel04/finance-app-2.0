@@ -581,6 +581,41 @@ class _TransactionRow extends StatelessWidget {
                                   fontWeight: FontWeight.w600)),
                         ),
                       ],
+                      if (transaction.isCreditCardPurchase) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.primaryMuted,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                              (transaction.installmentsCount ?? 1) > 1
+                                  ? 'Tarjeta · ${transaction.installmentsCount} cuotas'
+                                  : 'Tarjeta',
+                              style: TextStyle(
+                                  color: c.primary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ],
+                      if (transaction.isCardSettlement) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: c.divider,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text('Pago cierre',
+                              style: TextStyle(
+                                  color: c.textSecondary,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ],
                     ],
                   ),
                   if (transaction.description.isNotEmpty)
@@ -597,7 +632,8 @@ class _TransactionRow extends StatelessWidget {
               style: TextStyle(
                 color: isIncome
                     ? AppColors.income
-                    : transaction.isFundedFromSavings
+                    : (transaction.isFundedFromSavings ||
+                            transaction.isCreditCardPurchase)
                         ? c.primary
                         : AppColors.expense,
                 fontWeight: FontWeight.bold,
@@ -626,7 +662,7 @@ class _BottomSummaryBar extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (state.savingsSpending > 0)
+        if (state.savingsSpending > 0 || state.creditCardSpending > 0)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
@@ -635,15 +671,26 @@ class _BottomSummaryBar extends StatelessWidget {
             ),
             child: Row(
               children: [
-                _BottomItem(
-                    label: 'Gastado desde Ahorros',
-                    value: '-${fmt.format(state.savingsSpending)}',
-                    color: c.primary,
-                    masked: true),
+                if (state.savingsSpending > 0)
+                  _BottomItem(
+                      label: 'Desde Ahorros',
+                      value: '-${fmt.format(state.savingsSpending)}',
+                      color: c.primary,
+                      masked: true),
+                if (state.savingsSpending > 0 && state.creditCardSpending > 0)
+                  _Divider(),
+                if (state.creditCardSpending > 0)
+                  _BottomItem(
+                      label: 'Compras Tarjeta',
+                      value: '-${fmt.format(state.creditCardSpending)}',
+                      color: c.primary,
+                      masked: true),
                 _Divider(),
                 _BottomItem(
-                    label: 'Total gastado',
-                    value: fmt.format(state.totalExpenses + state.savingsSpending),
+                    label: 'Total del mes',
+                    value: fmt.format(state.totalExpenses +
+                        state.savingsSpending +
+                        state.creditCardSpending),
                     color: c.textPrimary,
                     masked: true),
               ],

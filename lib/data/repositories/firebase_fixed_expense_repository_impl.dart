@@ -33,6 +33,7 @@ class FirebaseFixedExpenseRepositoryImpl implements FixedExpenseRepository {
       startMonth: expense.startMonth,
       endMonth: expense.endMonth,
       active: expense.active,
+      defaultCardId: expense.defaultCardId,
       createdBy: expense.createdBy,
       createdAt: expense.createdAt,
     );

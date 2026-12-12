@@ -8,6 +8,7 @@ import '../../domain/entities/transaction_type.dart';
 import '../../domain/services/fixed_expense_status.dart';
 import '../blocs/auth_cubit.dart';
 import '../blocs/auth_state.dart';
+import '../blocs/credit_card_cubit.dart';
 import '../blocs/fixed_expense_cubit.dart';
 import '../blocs/transaction_cubit.dart';
 
@@ -36,6 +37,7 @@ class _FixedExpenseDialogState extends State<_FixedExpenseDialog> {
   late final TextEditingController _amountController;
   late final TextEditingController _dayController;
   late String? _categoryId;
+  late String? _defaultCardId;
   late bool _active;
 
   bool get _isEditing => widget.expense != null;
@@ -50,6 +52,7 @@ class _FixedExpenseDialogState extends State<_FixedExpenseDialog> {
     );
     _dayController = TextEditingController(text: e?.dayOfMonth.toString() ?? '');
     _categoryId = e?.categoryId;
+    _defaultCardId = e?.defaultCardId;
     _active = e?.active ?? true;
   }
 
@@ -84,6 +87,7 @@ class _FixedExpenseDialogState extends State<_FixedExpenseDialog> {
       startMonth: e?.startMonth ?? periodKey(now.year, now.month),
       endMonth: e?.endMonth,
       active: _isEditing ? _active : true,
+      defaultCardId: _defaultCardId,
       createdBy: e?.createdBy ?? (user.displayName ?? user.email),
       createdAt: e?.createdAt ?? now,
     );
@@ -166,6 +170,33 @@ class _FixedExpenseDialogState extends State<_FixedExpenseDialog> {
                   return (n == null || n < 1 || n > 31) ? 'Entre 1 y 31' : null;
                 },
               ),
+              if (context.read<CreditCardCubit>().activeCards.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String?>(
+                  initialValue: context
+                          .read<CreditCardCubit>()
+                          .activeCards
+                          .any((c) => c.id == _defaultCardId)
+                      ? _defaultCardId
+                      : null,
+                  decoration: const InputDecoration(
+                    labelText: 'Medio de pago habitual',
+                    helperText: 'Ej. débito automático con CMR',
+                  ),
+                  items: [
+                    const DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text('Saldo del mes (Banco)'),
+                    ),
+                    for (final card in context.read<CreditCardCubit>().activeCards)
+                      DropdownMenuItem<String?>(
+                        value: card.id,
+                        child: Text('Tarjeta ${card.name}'),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() => _defaultCardId = v),
+                ),
+              ],
               if (_isEditing) ...[
                 const SizedBox(height: 8),
                 SwitchListTile(

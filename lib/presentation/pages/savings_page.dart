@@ -487,6 +487,15 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
   final _amountController = TextEditingController();
   final _descriptionController = TextEditingController();
   DateTime _date = DateTime.now();
+  String _selectedCategoryId = _savingsWithdrawalCategoryId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<TransactionCubit>().loadCategories();
+    });
+  }
 
   @override
   void dispose() {
@@ -524,7 +533,7 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
             amount: amount,
             description: description,
             date: _date,
-            categoryId: _savingsWithdrawalCategoryId,
+            categoryId: _selectedCategoryId,
             type: TransactionType.expense,
             userId: userId ?? '',
             createdAt: DateTime.now(),
@@ -569,11 +578,45 @@ class _WithdrawDialogState extends State<_WithdrawDialog> {
               controller: _descriptionController,
               decoration: const InputDecoration(
                 labelText: '¿Para qué es? (obligatorio)',
-                hintText: 'Ej. Compra de celular',
+                hintText: 'Ej. Muebles consultorio',
               ),
               validator: (v) => (v == null || v.trim().isEmpty)
                   ? 'Debes indicar el motivo del retiro.'
                   : null,
+            ),
+            const SizedBox(height: 12),
+            BlocBuilder<TransactionCubit, TransactionState>(
+              builder: (context, txState) {
+                final cats = context
+                    .read<TransactionCubit>()
+                    .allCategories
+                    .where((cat) => cat.type == TransactionType.expense)
+                    .toList();
+                if (cats.isEmpty) return const SizedBox.shrink();
+                final effectiveId = cats.any((c) => c.id == _selectedCategoryId)
+                    ? _selectedCategoryId
+                    : _savingsWithdrawalCategoryId;
+                return DropdownButtonFormField<String>(
+                  initialValue: cats.any((c) => c.id == effectiveId)
+                      ? effectiveId
+                      : null,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Categoría del gasto',
+                    helperText: 'Ej. Útiles Terapias para que aparezca en su reporte.',
+                    helperMaxLines: 2,
+                  ),
+                  items: cats
+                      .map((cat) => DropdownMenuItem<String>(
+                            value: cat.id,
+                            child: Text(cat.name),
+                          ))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setState(() => _selectedCategoryId = v);
+                  },
+                );
+              },
             ),
             const SizedBox(height: 12),
             _SavingsDateField(
@@ -617,6 +660,7 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
   late final TextEditingController _descriptionController;
   late DateTime _date;
   late SavingsMovementType _type;
+  String? _selectedCategoryId;
 
   /// Los depósitos de "Dividir ingreso" (o con gasto vinculado) no pueden
   /// convertirse en retiro: su ingreso del mes quedaría desligado.
@@ -634,6 +678,17 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
         TextEditingController(text: widget.movement.description);
     _date = widget.movement.date;
     _type = widget.movement.type;
+    if (widget.movement.type == SavingsMovementType.withdrawal &&
+        widget.movement.linkedTransactionId != null) {
+      final allTxs = context.read<TransactionCubit>().allTransactions;
+      for (final tx in allTxs) {
+        if (tx.id == widget.movement.linkedTransactionId) {
+          _selectedCategoryId = tx.categoryId;
+          break;
+        }
+      }
+    }
+    _selectedCategoryId ??= _savingsWithdrawalCategoryId;
   }
 
   @override
@@ -701,6 +756,9 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
                 amount: linkedAmount,
                 description: description,
                 date: _date,
+                categoryId: m.type == SavingsMovementType.withdrawal
+                    ? _selectedCategoryId
+                    : null,
               ),
       );
     } else {
@@ -731,7 +789,7 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
                 amount: amount,
                 description: description,
                 date: _date,
-                categoryId: _savingsWithdrawalCategoryId,
+                categoryId: _selectedCategoryId ?? _savingsWithdrawalCategoryId,
                 type: TransactionType.expense,
                 userId: userId ?? '',
                 createdAt: DateTime.now(),
@@ -805,6 +863,33 @@ class _EditMovementDialogState extends State<_EditMovementDialog> {
               validator: (v) =>
                   (v == null || v.trim().isEmpty) ? 'Ingresa una descripción.' : null,
             ),
+            if (_type == SavingsMovementType.withdrawal) ...[
+              const SizedBox(height: 12),
+              Builder(
+                builder: (context) {
+                  final cats = context
+                      .read<TransactionCubit>()
+                      .allCategories
+                      .where((cat) => cat.type == TransactionType.expense)
+                      .toList();
+                  if (cats.isEmpty) return const SizedBox.shrink();
+                  return DropdownButtonFormField<String>(
+                    initialValue: cats.any((c) => c.id == _selectedCategoryId)
+                        ? _selectedCategoryId
+                        : null,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Categoría del gasto'),
+                    items: cats
+                        .map((cat) => DropdownMenuItem<String>(
+                              value: cat.id,
+                              child: Text(cat.name),
+                            ))
+                        .toList(),
+                    onChanged: (v) => setState(() => _selectedCategoryId = v),
+                  );
+                },
+              ),
+            ],
             const SizedBox(height: 12),
             _SavingsDateField(
               date: _date,
