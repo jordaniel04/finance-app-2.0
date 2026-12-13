@@ -1,0 +1,13 @@
+# Copia este archivo como .dev.vars para probar en local con `npm run dev`
+# En producción usa: npx wrangler secret put NOMBRE_VARIABLE
+
+FIREBASE_PROJECT_ID=financeapp2-3fecd
+
+# JSON completo de la Service Account de Firebase (en una sola línea)
+FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"financeapp2-3fecd","private_key_id":"...","private_key":"-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n","client_email":"..."}
+
+# Token secreto para proteger el endpoint /mcp (ej: genera uno con openssl rand -hex 32)
+MCP_AUTH_TOKEN=cambia-este-token-secreto
+
+# UID por defecto para registrar transacciones desde el MCP (opcional)
+DEFAULT_USER_ID=mcp-assistant

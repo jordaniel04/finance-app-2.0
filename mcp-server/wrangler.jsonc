@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "finance-app-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-02-14",
+  "vars": {
+    "FIREBASE_PROJECT_ID": "financeapp2-3fecd"
+  }
+}

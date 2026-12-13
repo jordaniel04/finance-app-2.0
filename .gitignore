@@ -32,6 +32,9 @@ AGENTS.md
 
 # Environment variables (API keys, emails de la whitelist)
 .env
+mcp-server/.dev.vars
+mcp-server/node_modules/
+mcp-server/.wrangler/
 
 # Flutter/Dart/Pub related
 **/doc/api/
