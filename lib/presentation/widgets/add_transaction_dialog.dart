@@ -19,6 +19,8 @@ import '../blocs/transaction_state.dart';
 import '../blocs/auth_cubit.dart';
 import '../blocs/auth_state.dart';
 
+enum _PaymentSource { cash, card, savings }
+
 class AddTransactionDialog extends StatefulWidget {
   final TransactionEntity? transaction;
   final Set<String>? allowedCategoryIds;
@@ -43,8 +45,9 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
   CategoryEntity? _selectedCategory;
   late DateTime _selectedDate;
 
-  // Campos de pago con tarjeta de crédito (solo al crear un gasto nuevo)
-  bool _payWithCard = false;
+  // Medio de pago (solo al crear un gasto nuevo)
+  _PaymentSource _paymentSource = _PaymentSource.cash;
+  bool get _payWithCard => _paymentSource == _PaymentSource.card;
   String? _selectedCardId;
   int _installmentsCount = 1;
   final TextEditingController _installmentAmountController =
@@ -395,7 +398,7 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                       ),
                     ),
                     if (!_isEditing && _selectedType == TransactionType.expense)
-                      _buildCreditCardSection(c),
+                      _buildPaymentMethodSection(c),
                     const SizedBox(height: 24),
 
                     // Botones
@@ -480,13 +483,16 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
     );
   }
 
-  Widget _buildCreditCardSection(AppColors c) {
+  Widget _buildPaymentMethodSection(AppColors c) {
     return BlocBuilder<CreditCardCubit, CreditCardState>(
       builder: (context, ccState) {
         final cards = ccState is CreditCardLoaded
             ? ccState.activeCards
             : context.read<CreditCardCubit>().activeCards;
-        if (cards.isEmpty) return const SizedBox.shrink();
+        final activeSource =
+            (_paymentSource == _PaymentSource.card && cards.isEmpty)
+                ? _PaymentSource.cash
+                : _paymentSource;
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -495,15 +501,26 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
             Text('Medio de pago',
                 style: TextStyle(color: c.textSecondary, fontSize: 13)),
             const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('Saldo del mes')),
-                ButtonSegment(value: true, label: Text('Tarjeta')),
+            SegmentedButton<_PaymentSource>(
+              segments: [
+                const ButtonSegment(
+                  value: _PaymentSource.cash,
+                  label: Text('Saldo del mes'),
+                ),
+                const ButtonSegment(
+                  value: _PaymentSource.savings,
+                  label: Text('Ahorros'),
+                ),
+                if (cards.isNotEmpty)
+                  const ButtonSegment(
+                    value: _PaymentSource.card,
+                    label: Text('Tarjeta'),
+                  ),
               ],
-              selected: {_payWithCard},
+              selected: {activeSource},
               onSelectionChanged: (sel) {
                 setState(() {
-                  _payWithCard = sel.first;
+                  _paymentSource = sel.first;
                   if (_payWithCard) {
                     _installmentAmountEdited = false;
                     _syncBillingMonth(cards);
@@ -512,6 +529,13 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                 });
               },
             ),
+            if (_paymentSource == _PaymentSource.savings) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Se descontará de Ahorros con esta categoría, sin restar del saldo del mes.',
+                style: TextStyle(color: c.textMuted, fontSize: 12),
+              ),
+            ],
             if (_payWithCard) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
@@ -670,6 +694,54 @@ class _AddTransactionDialogState extends State<AddTransactionDialog> {
                 : 'Compra en $_installmentsCount cuotas registrada en tarjeta',
             style: TextStyle(color: c.textPrimary),
           ),
+          backgroundColor: c.surface,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      );
+      return;
+    }
+
+    if (!_isEditing &&
+        _selectedType == TransactionType.expense &&
+        _paymentSource == _PaymentSource.savings) {
+      final movementId = const Uuid().v4();
+      final txId = const Uuid().v4();
+      final actor = authState.user.displayName ?? authState.user.email;
+      final desc = _descriptionController.text.trim();
+
+      final movement = SavingsMovementEntity(
+        id: movementId,
+        type: SavingsMovementType.withdrawal,
+        amount: amount,
+        description: desc,
+        date: _selectedDate,
+        linkedTransactionId: txId,
+        createdBy: actor,
+      );
+
+      final transaction = TransactionEntity(
+        id: txId,
+        amount: amount,
+        description: desc,
+        date: _selectedDate,
+        categoryId: _selectedCategory!.id,
+        type: TransactionType.expense,
+        userId: authState.user.id,
+        createdAt: DateTime.now(),
+        createdBy: actor,
+        savingsMovementId: movementId,
+      );
+
+      context.read<SavingsCubit>().addMovementWithTransaction(
+            movement: movement,
+            transaction: transaction,
+          );
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gasto registrado desde Ahorros',
+              style: TextStyle(color: c.textPrimary)),
           backgroundColor: c.surface,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

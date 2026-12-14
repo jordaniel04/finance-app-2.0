@@ -134,6 +134,44 @@ export function createFinanceMcpServer(env: Env): McpServer {
     return { purchaseId, total, installmentAmount, billingMonth };
   }
 
+  async function createSavingsExpense(params: {
+    monto: number;
+    descripcion: string;
+    categoryId: string;
+    fecha: Date;
+  }) {
+    const now = new Date();
+    const actor = env.DEFAULT_USER_ID || "mcp-assistant";
+    const movementId = crypto.randomUUID();
+    const txId = crypto.randomUUID();
+    const total = round2(params.monto);
+    const desc = params.descripcion.trim();
+
+    await Promise.all([
+      db.setDocument("savings_movements", movementId, {
+        type: "withdrawal",
+        amount: total,
+        description: desc,
+        date: params.fecha,
+        linkedTransactionId: txId,
+        createdBy: actor,
+      }),
+      db.setDocument("transactions", txId, {
+        amount: total,
+        description: desc,
+        date: params.fecha,
+        categoryId: params.categoryId,
+        type: "expense",
+        userId: actor,
+        createdAt: now,
+        createdBy: actor,
+        savingsMovementId: movementId,
+      }),
+    ]);
+
+    return { movementId, txId, total };
+  }
+
   server.tool(
     "resumen_mensual",
     "Obtiene ingresos, egresos, balance neto y gasto desde ahorros de un mes (formato yyyy-MM).",
@@ -226,9 +264,28 @@ export function createFinanceMcpServer(env: Env): McpServer {
         .describe("Fecha ISO-8601 opcional (ej: 2026-12-12T18:00:00Z). Por defecto ahora."),
       fixedExpenseId: z.string().optional(),
       period: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      desdeAhorros: z
+        .boolean()
+        .default(false)
+        .describe("Si es true y tipo='expense', descuenta de Ahorros manteniendo la categoría."),
     },
-    async ({ tipo, monto, descripcion, categoryId, fechaIso, fixedExpenseId, period }) => {
+    async ({ tipo, monto, descripcion, categoryId, fechaIso, fixedExpenseId, period, desdeAhorros }) => {
       const fecha = fechaIso ? new Date(fechaIso) : new Date();
+      if (desdeAhorros && tipo === "expense") {
+        const created = await createSavingsExpense({
+          monto,
+          descripcion,
+          categoryId,
+          fecha,
+        });
+        return textResult({
+          mensaje: "Gasto registrado desde Ahorros correctamente.",
+          movementId: created.movementId,
+          transactionId: created.txId,
+          monto: created.total,
+        });
+      }
+
       const now = new Date();
       const actor = env.DEFAULT_USER_ID || "mcp-assistant";
       const payload: Record<string, unknown> = {
@@ -278,8 +335,15 @@ export function createFinanceMcpServer(env: Env): McpServer {
         .optional()
         .describe("ID de tarjeta de crédito (usa listar_tarjetas) si toda la boleta se pagó con tarjeta."),
       cuotas: z.number().int().min(1).max(48).default(1),
+      desdeAhorros: z
+        .boolean()
+        .default(false)
+        .describe("Si es true (y sin creditCardId), registra los gastos descontando de Ahorros."),
     },
-    async ({ items, fechaPorDefectoIso, creditCardId, cuotas }) => {
+    async ({ items, fechaPorDefectoIso, creditCardId, cuotas, desdeAhorros }) => {
+      if (creditCardId && desdeAhorros) {
+        throw new Error("Elige creditCardId o desdeAhorros, no ambos a la vez.");
+      }
       const actor = env.DEFAULT_USER_ID || "mcp-assistant";
       const now = new Date();
       const defaultDate = fechaPorDefectoIso ? new Date(fechaPorDefectoIso) : now;
@@ -310,6 +374,14 @@ export function createFinanceMcpServer(env: Env): McpServer {
             fecha,
           });
           registradas.push({ id: created.purchaseId, descripcion: item.descripcion.trim(), monto });
+        } else if (desdeAhorros && item.tipo === "expense") {
+          const created = await createSavingsExpense({
+            monto,
+            descripcion: item.descripcion,
+            categoryId: item.categoryId,
+            fecha,
+          });
+          registradas.push({ id: created.txId, descripcion: item.descripcion.trim(), monto });
         } else {
           const created = await db.createDocument<TransactionDoc>("transactions", {
             userId: actor,
@@ -328,6 +400,7 @@ export function createFinanceMcpServer(env: Env): McpServer {
       return textResult({
         mensaje: `Se registraron ${registradas.length} transacciones.`,
         conTarjeta: Boolean(creditCardId),
+        desdeAhorros,
         registradas,
       });
     },
